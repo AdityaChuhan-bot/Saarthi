@@ -1,0 +1,304 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saarthi — Settings</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="35a5714a9f8ff47b===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#6EA8FE',
+        'primary': '#A8C8FF',
+        'on-primary': '#003061',
+        'primary-container': '#6EA8FE',
+        'on-primary-container': '#003C76',
+        'secondary': '#B3C7ED',
+        'on-secondary': '#1C314F',
+        'secondary-container': '#334767',
+        'on-secondary-container': '#D5E3FF',
+        'tertiary': '#F7BE38',
+        'on-tertiary': '#402D00',
+        'tertiary-container': '#D39E12',
+        'on-tertiary-container': '#4F3800',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#0C0E13',
+        'on-background': '#E1E2E9',
+        'surface': '#111319',
+        'surface-dim': '#111319',
+        'surface-bright': '#37393F',
+        'surface-container-lowest': '#0C0E13',
+        'surface-container-low': '#191C21',
+        'surface-container': '#1D2025',
+        'surface-container-high': '#272A30',
+        'surface-container-highest': '#32353A',
+        'on-surface': '#E1E2E9',
+        'surface-variant': '#424751',
+        'on-surface-variant': '#C2C6D3',
+        'outline': '#8C919D',
+        'outline-variant': '#424751',
+        'inverse-surface': '#E1E2E9',
+        'inverse-on-surface': '#2E3036',
+        'inverse-primary': '#115EAF',
+        'shadow': '#000000',
+        'scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '17px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Red+Hat+Mono:wght@400;500&amp;family=Red+Hat+Text:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-surface font-body antialiased selection:bg-primary/30 selection:text-on-surface">
+  <div class="relative min-h-screen w-full overflow-x-hidden bg-background flex flex-col">
+    <!-- Subtle stationary atmospheric backdrop behind glass panels -->
+    <div aria-hidden="true" class="pointer-events-none fixed inset-x-0 top-0 h-96 bg-gradient-to-b from-accent/15 via-secondary-container/10 to-transparent"></div>
+    <div aria-hidden="true" class="pointer-events-none fixed -top-20 left-1/2 -translate-x-1/2 h-64 w-72 rounded-full bg-accent/15 blur-3xl"></div>
+
+    <!-- Top App Header -->
+    <header class="relative z-10 flex items-center justify-between px-page-margin pt-gutter-xl pb-gutter-md">
+      <div class="inline-flex items-center gap-gutter-sm rounded-full bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 px-gutter-md py-gutter-xs shadow-md shadow-shadow/30">
+        <span class="h-2 w-2 rounded-full bg-accent shadow-sm shadow-accent/50" aria-hidden="true"></span>
+        <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Saarthi</span>
+        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Nano</span>
+      </div>
+
+      <span class="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 px-gutter-md py-gutter-xs font-label text-label-sm text-primary" data-design-text-token="label-sm">
+        <span class="material-symbols-outlined text-body-md" aria-hidden="true">verified_user</span>
+        Local encrypted
+      </span>
+    </header>
+
+    <!-- Main Settings Content -->
+    <main class="relative z-10 flex-1 flex flex-col gap-gutter-lg px-page-margin pb-32">
+      <section class="flex flex-col gap-gutter-xs pt-gutter-xs">
+        <h1 class="font-headline text-headline-lg-mobile text-on-surface" data-design-text-token="headline-lg-mobile">Settings</h1>
+        <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Control privacy, device permissions, and your local AI engine.</p>
+      </section>
+
+      <!-- Privacy Glass Section -->
+      <section aria-labelledby="settings-privacy-heading">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 p-gutter-xl shadow-lg shadow-shadow/40 flex flex-col gap-gutter-md">
+          <header class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg text-primary" aria-hidden="true">shield_lock</span>
+            <h2 id="settings-privacy-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Privacy</h2>
+          </header>
+
+          <div class="flex flex-col gap-gutter-md">
+            <label data-component-id="toggle-description" data-component-type="toggle" data-component-variant="with-description" class="flex items-center justify-between gap-gutter-lg cursor-pointer">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Local memory only</span>
+                <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm" id="privacy-desc-1">Keep conversation history encrypted on this phone.</span>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-describedby="privacy-desc-1" data-toggle="true" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center justify-end rounded-full bg-primary p-gutter-xs shadow-md shadow-accent/25 transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="inline-block h-5 w-5 rounded-full bg-on-primary shadow-sm"></span>
+              </button>
+            </label>
+
+            <label data-component-id="toggle-description-2" data-component-type="toggle" data-component-variant="with-description" class="flex items-center justify-between gap-gutter-lg cursor-pointer">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Auto-clear voice audio</span>
+                <span class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm" id="privacy-desc-2">Purge raw clips after 24 hours.</span>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-describedby="privacy-desc-2" data-toggle="true" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center justify-end rounded-full bg-primary p-gutter-xs shadow-md shadow-accent/25 transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="inline-block h-5 w-5 rounded-full bg-on-primary shadow-sm"></span>
+              </button>
+            </label>
+          </div>
+        </article>
+      </section>
+
+      <!-- Permissions Glass Section -->
+      <section aria-labelledby="settings-permissions-heading">
+        <article data-component-id="card-elevated-2" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 p-gutter-xl shadow-lg shadow-shadow/40 flex flex-col gap-gutter-md">
+          <header class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg text-primary" aria-hidden="true">admin_panel_settings</span>
+            <h2 id="settings-permissions-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Permissions</h2>
+          </header>
+
+          <div class="flex flex-col gap-gutter-md">
+            <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-lg cursor-pointer">
+              <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Microphone access</span>
+              <button type="button" role="switch" aria-checked="true" data-toggle="true" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center justify-end rounded-full bg-primary p-gutter-xs shadow-md shadow-accent/25 transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="inline-block h-5 w-5 rounded-full bg-on-primary shadow-sm"></span>
+              </button>
+            </label>
+
+            <label data-component-id="toggle-label-2" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-lg cursor-pointer">
+              <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Notifications digest</span>
+              <button type="button" role="switch" aria-checked="true" data-toggle="true" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center justify-end rounded-full bg-primary p-gutter-xs shadow-md shadow-accent/25 transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="inline-block h-5 w-5 rounded-full bg-on-primary shadow-sm"></span>
+              </button>
+            </label>
+
+            <label data-component-id="toggle-label-3" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-lg cursor-pointer">
+              <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Calendar &amp; reminders</span>
+              <button type="button" role="switch" aria-checked="true" data-toggle="true" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center justify-end rounded-full bg-primary p-gutter-xs shadow-md shadow-accent/25 transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="inline-block h-5 w-5 rounded-full bg-on-primary shadow-sm"></span>
+              </button>
+            </label>
+          </div>
+        </article>
+      </section>
+
+      <!-- Model Glass Section -->
+      <section aria-labelledby="settings-model-heading">
+        <article data-component-id="card-elevated-3" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 p-gutter-xl shadow-lg shadow-shadow/40 flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-primary" aria-hidden="true">memory</span>
+              <h2 id="settings-model-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Model</h2>
+            </div>
+            <span class="rounded-full bg-primary/15 px-gutter-sm py-gutter-xs font-mono text-mono-sm text-primary tabular-nums" data-design-text-token="mono-sm">4.2 GB</span>
+          </header>
+
+          <div class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Gemini Nano</span>
+                <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">On-device neural engine</span>
+              </div>
+              <span class="rounded-full bg-surface-container-high/80 border border-outline-variant/35 px-gutter-md py-gutter-xs font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Active</span>
+            </div>
+
+            <label data-component-id="toggle-description-3" data-component-type="toggle" data-component-variant="with-description" class="flex items-center justify-between gap-gutter-lg cursor-pointer">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Cloud fallback</span>
+                <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm" id="model-desc-1">Use encrypted cloud for long-context tasks.</span>
+              </div>
+              <button type="button" role="switch" aria-checked="false" aria-describedby="model-desc-1" data-toggle="true" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full bg-surface-container-highest border border-outline-variant/40 p-gutter-xs transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="inline-block h-5 w-5 rounded-full bg-on-surface-variant shadow-sm"></span>
+              </button>
+            </label>
+          </div>
+        </article>
+      </section>
+
+      <!-- About Glass Section -->
+      <section aria-labelledby="settings-about-heading">
+        <article data-component-id="card-elevated-4" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 p-gutter-xl shadow-lg shadow-shadow/40 flex flex-col gap-gutter-md">
+          <header class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg text-primary" aria-hidden="true">info</span>
+            <h2 id="settings-about-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">About</h2>
+          </header>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Version</span>
+              <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">2.4.0 (Compose)</span>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-md">
+              <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Surface engine</span>
+              <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">RenderEffect Blur</span>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Floating Glass Bottom Pill Navigation -->
+    <nav aria-label="Primary navigation" class="fixed bottom-gutter-lg inset-x-0 z-20 flex justify-center px-page-margin">
+      <div class="flex items-center gap-gutter-xs rounded-full bg-surface-container-high/80 backdrop-blur-md border border-outline-variant/40 p-gutter-xs shadow-xl shadow-shadow/50">
+        <a href="../home-dashboard/HomeDashboard.html" class="inline-flex items-center gap-gutter-sm rounded-full px-gutter-lg py-gutter-sm text-on-surface-variant transition duration-state-change ease-state-change hover:text-on-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span>
+          <span class="font-label text-label-md" data-design-text-token="label-md">Home</span>
+        </a>
+        <a href="../assistant-chat/AssistantChat.html" class="inline-flex items-center gap-gutter-sm rounded-full px-gutter-lg py-gutter-sm text-on-surface-variant transition duration-state-change ease-state-change hover:text-on-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat_bubble</span>
+          <span class="font-label text-label-md" data-design-text-token="label-md">Assistant</span>
+        </a>
+        <a href="Settings.html" aria-current="page" class="inline-flex items-center gap-gutter-sm rounded-full bg-primary px-gutter-lg py-gutter-sm text-on-primary shadow-md shadow-accent/25">
+          <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">settings</span>
+          <span class="font-label text-label-md" data-design-text-token="label-md">Settings</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      document.querySelectorAll('button[data-toggle="true"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const isOn = btn.getAttribute('aria-checked') === 'true';
+          const next = !isOn;
+          btn.setAttribute('aria-checked', String(next));
+          const thumb = btn.querySelector('span');
+          if (next) {
+            btn.className = 'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center justify-end rounded-full bg-primary p-gutter-xs shadow-md shadow-accent/25 transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+            if (thumb) thumb.className = 'inline-block h-5 w-5 rounded-full bg-on-primary shadow-sm';
+          } else {
+            btn.className = 'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full bg-surface-container-highest border border-outline-variant/40 p-gutter-xs transition duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+            if (thumb) thumb.className = 'inline-block h-5 w-5 rounded-full bg-on-surface-variant shadow-sm';
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

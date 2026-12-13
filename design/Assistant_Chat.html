@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saarthi — Assistant Chat</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="35a5714a9f8ff47b===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#6EA8FE',
+        'primary': '#A8C8FF',
+        'on-primary': '#003061',
+        'primary-container': '#6EA8FE',
+        'on-primary-container': '#003C76',
+        'secondary': '#B3C7ED',
+        'on-secondary': '#1C314F',
+        'secondary-container': '#334767',
+        'on-secondary-container': '#D5E3FF',
+        'tertiary': '#F7BE38',
+        'on-tertiary': '#402D00',
+        'tertiary-container': '#D39E12',
+        'on-tertiary-container': '#4F3800',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#0C0E13',
+        'on-background': '#E1E2E9',
+        'surface': '#111319',
+        'surface-dim': '#111319',
+        'surface-bright': '#37393F',
+        'surface-container-lowest': '#0C0E13',
+        'surface-container-low': '#191C21',
+        'surface-container': '#1D2025',
+        'surface-container-high': '#272A30',
+        'surface-container-highest': '#32353A',
+        'on-surface': '#E1E2E9',
+        'surface-variant': '#424751',
+        'on-surface-variant': '#C2C6D3',
+        'outline': '#8C919D',
+        'outline-variant': '#424751',
+        'inverse-surface': '#E1E2E9',
+        'inverse-on-surface': '#2E3036',
+        'inverse-primary': '#115EAF',
+        'shadow': '#000000',
+        'scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '17px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Red+Hat+Mono:wght@400;500&amp;family=Red+Hat+Text:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-surface font-body antialiased selection:bg-primary/30 selection:text-on-surface">
+  <div class="relative min-h-screen w-full overflow-x-hidden bg-background flex flex-col">
+    <!-- Subtle stationary atmospheric backdrop behind glass panels -->
+    <div aria-hidden="true" class="pointer-events-none fixed inset-x-0 top-0 h-96 bg-gradient-to-b from-accent/15 via-secondary-container/10 to-transparent"></div>
+    <div aria-hidden="true" class="pointer-events-none fixed top-12 left-1/2 -translate-x-1/2 h-56 w-56 rounded-full bg-accent/15 blur-3xl"></div>
+
+    <!-- Contextual Glass Top Header -->
+    <header class="sticky top-0 z-20 flex items-center justify-between px-page-margin pt-gutter-xl pb-gutter-md bg-background/70 backdrop-blur-md">
+      <a href="../home-dashboard/HomeDashboard.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to home" class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-high/70 border border-outline-variant/35 text-on-surface shadow-md shadow-shadow/30 transition duration-state-change ease-state-change hover:bg-surface-container-highest active:scale-95">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+      </a>
+
+      <div class="flex flex-col items-center">
+        <h1 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Saarthi</h1>
+        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Gemini Nano · On-device</span>
+      </div>
+
+      <a href="../settings/Settings.html" data-component-id="button-icon-settings" data-component-type="button" data-component-variant="icon" aria-label="Assistant settings" class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-high/70 border border-outline-variant/35 text-on-surface shadow-md shadow-shadow/30 transition duration-state-change ease-state-change hover:bg-surface-container-highest active:scale-95">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">tune</span>
+      </a>
+    </header>
+
+    <!-- Floating Glass Orb State Indicator -->
+    <section aria-label="Assistant state" class="relative z-10 flex flex-col items-center gap-gutter-sm px-page-margin py-gutter-md">
+      <button id="saarthi-orb" type="button" aria-label="Toggle listening or thinking state" class="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-primary/35 via-accent/20 to-surface-container-high/80 backdrop-blur-md border border-primary/45 shadow-xl shadow-accent/25 transition duration-state-change ease-state-change active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-accent/40 to-primary/20 border border-primary/30">
+          <span id="orb-icon" class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">graphic_eq</span>
+        </span>
+      </button>
+
+      <div class="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container/75 backdrop-blur-md border border-outline-variant/35 px-gutter-md py-gutter-xs shadow-sm shadow-shadow/30">
+        <span class="h-2 w-2 rounded-full bg-accent" aria-hidden="true"></span>
+        <span id="orb-label" class="font-label text-label-md text-primary" data-design-text-token="label-md">Listening · Tap to switch</span>
+      </div>
+    </section>
+
+    <!-- Glass-Panel Message Thread -->
+    <main id="chat-thread" class="relative z-10 flex-1 flex flex-col gap-gutter-lg px-page-margin pb-32">
+      <!-- User Message Bubble -->
+      <div class="flex flex-col items-end gap-gutter-xs">
+        <div class="max-w-xs rounded-2xl bg-primary/15 backdrop-blur-md border border-primary/30 px-gutter-lg py-gutter-md shadow-md shadow-shadow/30">
+          <p class="font-body text-body-md text-on-surface text-pretty" data-design-text-token="body-md">
+            Catch me up on my morning notifications and check if I have time for a sync with Priya.
+          </p>
+        </div>
+        <span class="font-mono text-mono-sm text-outline px-gutter-sm tabular-nums" data-design-text-token="mono-sm">9:39 AM</span>
+      </div>
+
+      <!-- Saarthi Assistant Glass Bubble -->
+      <div class="flex flex-col items-start gap-gutter-xs">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="max-w-sm rounded-xl bg-surface-container/70 backdrop-blur-md border border-outline-variant/35 p-gutter-lg shadow-lg shadow-shadow/40 flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">auto_awesome</span>
+            <span class="font-label text-label-md text-primary" data-design-text-token="label-md">Saarthi</span>
+          </div>
+
+          <p class="font-body text-body-md text-on-surface text-pretty" data-design-text-token="body-md">
+            You have 3 priority updates: Priya sent the Compose blur benchmarks, your 10:00 AM standup moved to 10:30 AM, and Build CI passed on main.
+          </p>
+
+          <div class="rounded-lg bg-surface-container-high/60 border border-outline-variant/25 p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Compose blur sync</span>
+              <span class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">Today · 2:30 PM – 3:00 PM</span>
+            </div>
+            <span class="rounded-full bg-primary/15 px-gutter-sm py-gutter-xs font-label text-label-sm text-primary" data-design-text-token="label-sm">Open</span>
+          </div>
+
+          <!-- Quick Action Pills inside Assistant Response -->
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" class="inline-flex items-center gap-gutter-xs rounded-full bg-primary px-gutter-md py-gutter-xs text-on-primary shadow-sm shadow-accent/20 transition duration-state-change ease-state-change hover:bg-primary/90">
+              <span class="font-label text-label-md" data-design-text-token="label-md">Invite Priya</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high/75 border border-outline-variant/35 px-gutter-md py-gutter-xs text-on-surface transition duration-state-change ease-state-change hover:bg-surface-container-highest">
+              <span class="font-label text-label-md" data-design-text-token="label-md">Read benchmark note</span>
+            </button>
+          </div>
+        </article>
+        <span class="font-mono text-mono-sm text-outline px-gutter-sm tabular-nums" data-design-text-token="mono-sm">9:40 AM</span>
+      </div>
+
+      <!-- Second User Message Bubble -->
+      <div class="flex flex-col items-end gap-gutter-xs">
+        <div class="max-w-xs rounded-2xl bg-primary/15 backdrop-blur-md border border-primary/30 px-gutter-lg py-gutter-md shadow-md shadow-shadow/30">
+          <p class="font-body text-body-md text-on-surface text-pretty" data-design-text-token="body-md">
+            Set a reminder for 2:15 PM to review her notes beforehand.
+          </p>
+        </div>
+        <span class="font-mono text-mono-sm text-outline px-gutter-sm tabular-nums" data-design-text-token="mono-sm">9:41 AM</span>
+      </div>
+    </main>
+
+    <!-- Bottom Glass Pill-Shaped Input Bar -->
+    <footer class="fixed bottom-gutter-lg inset-x-0 z-20 px-page-margin">
+      <form id="chat-form" class="mx-auto max-w-md flex items-center gap-gutter-sm rounded-full bg-surface-container-high/80 backdrop-blur-md border border-outline-variant/40 p-gutter-xs shadow-xl shadow-shadow/50 focus-within:border-primary/70">
+        <button type="button" aria-label="Attach context" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition duration-state-change ease-state-change hover:bg-surface-container-highest hover:text-on-surface">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+        </button>
+
+        <label for="chat-input" class="sr-only">Ask Saarthi anything</label>
+        <input id="chat-input" type="text" placeholder="Ask Saarthi anything..." class="w-full border-none bg-transparent py-gutter-sm font-body text-body-md text-on-surface placeholder:text-outline focus:ring-0 focus:outline-none">
+
+        <button type="button" id="mic-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Voice input" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary shadow-md shadow-accent/30 transition duration-state-change ease-state-change hover:bg-primary/90 active:scale-95">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">mic</span>
+        </button>
+      </form>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const orb = document.getElementById('saarthi-orb');
+      const orbLabel = document.getElementById('orb-label');
+      const orbIcon = document.getElementById('orb-icon');
+      let listening = true;
+
+      if (orb) {
+        orb.addEventListener('click', function () {
+          listening = !listening;
+          orbLabel.textContent = listening ? 'Listening · Tap to switch' : 'Thinking · Summarizing context';
+          orbIcon.textContent = listening ? 'graphic_eq' : 'neurology';
+        });
+      }
+
+      const form = document.getElementById('chat-form');
+      const input = document.getElementById('chat-input');
+      const thread = document.getElementById('chat-thread');
+
+      if (form && input && thread) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const text = input.value.trim();
+          if (!text) return;
+          const wrapper = document.createElement('div');
+          wrapper.className = 'flex flex-col items-end gap-gutter-xs';
+          wrapper.innerHTML =
+            '<div class="max-w-xs rounded-2xl bg-primary/15 backdrop-blur-md border border-primary/30 px-gutter-lg py-gutter-md shadow-md shadow-shadow/30">' +
+            '<p class="font-body text-body-md text-on-surface text-pretty"></p>' +
+            '</div>' +
+            '<span class="font-mono text-mono-sm text-outline px-gutter-sm tabular-nums">Just now</span>';
+          wrapper.querySelector('p').textContent = text;
+          thread.appendChild(wrapper);
+          input.value = '';
+          wrapper.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,6 @@
+{
+  "name": "Saarthi",
+  "description": "Saarthi — a dark glassmorphic AI assistant app with voice shortcuts, reminders, notifications digest, and Gemini-powered chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
