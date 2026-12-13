@@ -1,3 +1,100 @@
 <resources>
     <string name="app_name">Saarthi</string>
+
+    <!-- Brand & Navigation -->
+    <string name="brand_name">Saarthi</string>
+    <string name="brand_model_badge">Nano</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_assistant">Assistant</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_back_home">Back to home</string>
+    <string name="cd_assistant_settings">Assistant settings</string>
+
+    <!-- Home Dashboard -->
+    <string name="greeting_morning">Good morning, Aarav</string>
+    <string name="greeting_afternoon">Good afternoon, Aarav</string>
+    <string name="greeting_evening">Good evening, Aarav</string>
+    <string name="hero_ask_title">Ask Saarthi</string>
+    <string name="hero_ask_subtitle">On-device voice &amp; text ready</string>
+    <string name="cd_start_voice_command">Start voice command</string>
+    <string name="quick_prompt_summarize">Summarize morning</string>
+    <string name="quick_prompt_summarize_full">Summarize my morning notifications and check my afternoon schedule.</string>
+    <string name="quick_prompt_focus">Set 20m focus</string>
+    <string name="quick_prompt_focus_full">Set a 20-minute focus session and hold non-urgent notifications.</string>
+    <string name="widget_reminders_title">Reminders</string>
+    <string name="widget_reminders_due_count">%1$d due</string>
+    <string name="widget_reminders_all_clear">All clear</string>
+    <string name="widget_reminders_empty">No upcoming reminders</string>
+    <string name="widget_notifications_title">Notifications</string>
+    <string name="widget_notifications_new_count">%1$d new</string>
+    <string name="widget_notifications_all_read">Caught up</string>
+    <string name="widget_notifications_empty">All notifications reviewed</string>
+    <string name="recent_context_title">Recent context</string>
+    <string name="recent_context_open_chat">Open chat</string>
+    <string name="recent_context_card_title">Morning briefing</string>
+    <string name="recent_context_default_body">Priya shared updated RenderEffect benchmarks. Your afternoon calendar is clear after 3:00 PM.</string>
+    <string name="recent_context_default_time">9:34 AM</string>
+
+    <!-- Reminders & Notifications Sheets -->
+    <string name="sheet_reminders_title">Reminders</string>
+    <string name="sheet_add_reminder_hint">New reminder title…</string>
+    <string name="sheet_add_reminder_time_hint">Time (e.g. 4:00 PM)</string>
+    <string name="sheet_add_button">Add</string>
+    <string name="sheet_close">Done</string>
+    <string name="sheet_notifications_title">Notifications Digest</string>
+    <string name="sheet_mark_all_read">Mark all read</string>
+    <string name="sheet_ask_saarthi_digest">Summarize in chat</string>
+
+    <!-- Assistant Chat -->
+    <string name="chat_subtitle_on_device">Gemini Nano · On-device</string>
+    <string name="chat_orb_listening">Listening · Tap to switch</string>
+    <string name="chat_orb_thinking">Thinking · Summarizing context</string>
+    <string name="chat_orb_loading_model">Thinking · Loading Gemma 3n…</string>
+    <string name="chat_orb_generating">Thinking · Generating response</string>
+    <string name="cd_toggle_orb">Toggle listening or thinking state</string>
+    <string name="chat_input_placeholder">Ask Saarthi anything…</string>
+    <string name="cd_attach_context">Attach context</string>
+    <string name="cd_voice_input">Voice input</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="chat_action_invite_priya">Invite Priya</string>
+    <string name="chat_action_read_benchmark">Read benchmark note</string>
+    <string name="chat_event_status_open">Open</string>
+    <string name="chat_event_status_invited">Invited</string>
+    <string name="chat_context_chip_digest">Attach morning digest</string>
+    <string name="chat_context_chip_reminders">Attach due reminders</string>
+    <string name="chat_context_chip_reset">Reset thread</string>
+    <string name="chat_voice_permission_notice">Microphone access is off. Type your prompt or grant permission in Settings.</string>
+    <string name="chat_voice_listening_hint">Listening… speak now or tap send</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Control privacy, device permissions, and your local AI engine.</string>
+    <string name="settings_badge_encrypted">Local encrypted</string>
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_local_memory_title">Local memory only</string>
+    <string name="settings_local_memory_desc">Keep conversation history encrypted on this phone.</string>
+    <string name="settings_auto_clear_title">Auto-clear voice audio</string>
+    <string name="settings_auto_clear_desc">Purge raw clips after 24 hours.</string>
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="settings_perm_microphone">Microphone access</string>
+    <string name="settings_perm_notifications">Notifications digest</string>
+    <string name="settings_perm_calendar">Calendar &amp; reminders</string>
+    <string name="settings_section_model">Model</string>
+    <string name="settings_model_size">4.2 GB</string>
+    <string name="settings_model_nano_title">Gemma 3n E2B (int4)</string>
+    <string name="settings_model_desc_loaded">On-device neural engine</string>
+    <string name="settings_model_desc_loading">Loading .task model from storage…</string>
+    <string name="settings_model_desc_not_loaded">Model file not found · Tap to retry</string>
+    <string name="settings_model_status_loaded">Loaded</string>
+    <string name="settings_model_status_loading">Loading</string>
+    <string name="settings_model_status_not_loaded">Not loaded</string>
+    <string name="settings_model_status_error">Error</string>
+    <string name="settings_cloud_fallback_title">Cloud fallback</string>
+    <string name="settings_cloud_fallback_desc">Use encrypted cloud for long-context tasks.</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_version_label">Version</string>
+    <string name="settings_about_version_value">2.4.0 (Compose)</string>
+    <string name="settings_about_engine_label">Surface engine</string>
+    <string name="settings_about_engine_value">RenderEffect Blur</string>
 </resources>
