@@ -167,11 +167,25 @@ enum class CapabilityStatus(val label: String) {
     ERROR("Error")
 }
 
+enum class CapabilityPermissionBadge(val label: String) {
+    GRANTED("Granted"),
+    NOT_GRANTED("Not granted"),
+    NEEDS_MANUAL_SETTINGS("Needs manual settings step")
+}
+
 @Immutable
 data class CapabilityDescriptor(
     val id: CapabilityId,
     val title: String,
     val status: CapabilityStatus,
     val detail: String,
-    val actionHint: String = ""
+    val actionHint: String = "",
+    val permissionBadge: CapabilityPermissionBadge = when (status) {
+        CapabilityStatus.CONNECTED -> CapabilityPermissionBadge.GRANTED
+        CapabilityStatus.ROLE_REQUIRED -> CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+        CapabilityStatus.PERMISSION_REQUIRED -> CapabilityPermissionBadge.NOT_GRANTED
+        CapabilityStatus.AVAILABLE -> CapabilityPermissionBadge.GRANTED
+        CapabilityStatus.DISABLED, CapabilityStatus.UNSUPPORTED, CapabilityStatus.ERROR ->
+            CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+    }
 )

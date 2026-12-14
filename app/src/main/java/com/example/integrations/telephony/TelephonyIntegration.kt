@@ -71,11 +71,9 @@ class TelephonyIntegration(
 
     suspend fun clearLogs() = callScreeningDao.clearLogs()
 
-    fun createCallScreeningRoleIntent(): Intent? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            permissionManager.createRoleRequestIntent(RoleManager.ROLE_CALL_SCREENING)
-        } else {
-            null
-        }
-    }
+    fun createCallScreeningRoleIntent(): Intent? =
+        permissionManager.createCallScreeningRoleIntent()
+
+    fun createDefaultAppsSettingsIntent(): Intent =
+        permissionManager.createDefaultAppsSettingsIntent()
 }

@@ -30,21 +30,29 @@ class SaarthiCallScreeningService : CallScreeningService() {
     @Volatile
     private var cachedRules: List<CallRuleEntity> = emptyList()
 
+    // Strict safe default: ALLOW every incoming call that does not match a user-configured rule.
     @Volatile
-    private var silenceFailedVerification: Boolean = true
+    private var silenceFailedVerification: Boolean = false
 
     @Volatile
     private var blockUnknownCallers: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
+        val db = SaarthiDatabase.getInstance(applicationContext)
         serviceScope.launch {
             runCatching {
-                val db = SaarthiDatabase.getInstance(applicationContext)
-                cachedRules = db.callScreeningDao().getAllRulesSnapshot()
-                val settings = SettingsPreferencesRepository(applicationContext).settingsFlow.first()
-                silenceFailedVerification = settings.callScreenSilenceFailedVerification
-                blockUnknownCallers = settings.callScreenBlockUnknown
+                db.callScreeningDao().observeRules().collect { rules ->
+                    cachedRules = rules
+                }
+            }
+        }
+        serviceScope.launch {
+            runCatching {
+                SettingsPreferencesRepository(applicationContext).settingsFlow.collect { settings ->
+                    silenceFailedVerification = settings.callScreenSilenceFailedVerification
+                    blockUnknownCallers = settings.callScreenBlockUnknown
+                }
             }
         }
     }

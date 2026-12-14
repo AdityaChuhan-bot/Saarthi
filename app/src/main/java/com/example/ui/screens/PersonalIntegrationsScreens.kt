@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,11 +43,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.actions.ActionId
 import com.example.actions.ActionRequest
 import com.example.actions.PendingApproval
+import com.example.actions.PermissionManager
 import com.example.data.local.SavedLocationEntity
 import com.example.integrations.calendar.FreeTimeSlot
 import com.example.integrations.calendar.SaarthiCalendarEvent
@@ -136,12 +142,26 @@ fun ContactsHubScreen(
     onDenyAction: (String) -> Unit,
     onPermissionResult: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
+    var permissionDenied by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onPermissionResult()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { onPermissionResult() }
+    ) { granted ->
+        permissionDenied = !granted
+        onPermissionResult()
+    }
 
     val pickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickContact()
@@ -166,9 +186,13 @@ fun ContactsHubScreen(
         GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 18.dp) {
             if (!hasContactsPermission) {
                 Text(
-                    text = "READ_CONTACTS is only used on-device to resolve names for calls, SMS drafts, and emails. You can also use Android's Contact Picker without granting full access.",
+                    text = if (permissionDenied) {
+                        "Contacts permission was denied. Enable READ_CONTACTS in Settings > Apps > Saarthi > Permissions, or use Android's Contact Picker."
+                    } else {
+                        "READ_CONTACTS is only used on-device to resolve names for calls, SMS drafts, and emails. You can also use Android's Contact Picker without granting full access."
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (permissionDenied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
@@ -197,6 +221,21 @@ fun ContactsHubScreen(
                     modifier = Modifier.testTag("contacts_search_button")
                 ) {
                     Text(if (hasContactsPermission) "Search contacts" else "Grant READ_CONTACTS")
+                }
+                if (!hasContactsPermission && permissionDenied) {
+                    Button(
+                        onClick = {
+                            context.startActivity(PermissionManager(context).createAppDetailsSettingsIntent())
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.testTag("contacts_open_app_settings_button")
+                    ) {
+                        Text("Open App Permissions")
+                    }
                 }
                 Button(
                     onClick = { pickerLauncher.launch(null) },
@@ -299,13 +338,25 @@ fun CalendarHubScreen(
     onDenyAction: (String) -> Unit,
     onPermissionResult: () -> Unit
 ) {
+    val context = LocalContext.current
     var titleInput by remember { mutableStateOf("") }
     var locationInput by remember { mutableStateOf("") }
     var durationMinInput by remember { mutableStateOf("60") }
+    var permissionDenied by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onPermissionResult()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { results ->
+        permissionDenied = results.values.any { !it }
         onPermissionResult()
         onRefreshCalendar()
     }
@@ -327,6 +378,14 @@ fun CalendarHubScreen(
         onDenyAction = onDenyAction
     ) {
         GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 18.dp) {
+            if (!hasCalendarRead && permissionDenied) {
+                Text(
+                    text = "Calendar permission was denied. Enable it in Settings > Apps > Saarthi > Permissions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!hasCalendarRead) {
                     Button(
@@ -338,6 +397,19 @@ fun CalendarHubScreen(
                         shape = CircleShape,
                         modifier = Modifier.testTag("calendar_grant_button")
                     ) { Text("Grant Calendar access") }
+                    if (permissionDenied) {
+                        Button(
+                            onClick = {
+                                context.startActivity(PermissionManager(context).createAppDetailsSettingsIntent())
+                            },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.primary
+                            ),
+                            modifier = Modifier.testTag("calendar_open_app_settings_button")
+                        ) { Text("Open App Permissions") }
+                    }
                 } else {
                     Button(onClick = onRefreshCalendar, shape = CircleShape) { Text("Refresh 7 days") }
                 }
@@ -473,15 +545,28 @@ fun LocationAndSystemHubScreen(
     onDenyAction: (String) -> Unit,
     onPermissionResult: () -> Unit
 ) {
+    val context = LocalContext.current
     var placeLabel by remember { mutableStateOf("") }
     var destinationInput by remember { mutableStateOf("") }
     var appQueryInput by remember { mutableStateOf("") }
+    var permissionDenied by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onPermissionResult()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val locPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { results ->
+        val anyGranted = results.values.any { it }
+        permissionDenied = !anyGranted
         onPermissionResult()
-        onRefreshLocation()
+        if (anyGranted) onRefreshLocation()
     }
 
     HubSubScreenScaffold(
@@ -499,9 +584,17 @@ fun LocationAndSystemHubScreen(
             Text(
                 text = currentLocation?.let {
                     "${it.formattedCoordinates()} (${it.provider}, ±${it.accuracyMeters.toInt()}m)"
-                } ?: "No foreground fix captured yet. Saarthi never tracks location continuously.",
+                } ?: if (!hasLocationPermission && permissionDenied) {
+                    "Location permission was denied. Enable it in Settings > Apps > Saarthi > Permissions."
+                } else {
+                    "No foreground fix captured yet. Saarthi never tracks location continuously."
+                },
                 style = MonoSmallStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (!hasLocationPermission && permissionDenied) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
             )
             Spacer(modifier = Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -516,6 +609,19 @@ fun LocationAndSystemHubScreen(
                     modifier = Modifier.testTag("location_fetch_button")
                 ) {
                     Text(if (hasLocationPermission) "Get current location" else "Grant location")
+                }
+                if (!hasLocationPermission && permissionDenied) {
+                    Button(
+                        onClick = {
+                            context.startActivity(PermissionManager(context).createAppDetailsSettingsIntent())
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.testTag("location_open_app_settings_button")
+                    ) { Text("Open App Permissions") }
                 }
                 Button(
                     onClick = {

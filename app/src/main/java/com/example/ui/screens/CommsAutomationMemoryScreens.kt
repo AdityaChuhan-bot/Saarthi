@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.actions.ActionId
 import com.example.actions.ActionRequest
 import com.example.actions.PendingApproval
@@ -51,6 +55,7 @@ import com.example.data.local.MemoryEntryEntity
 import com.example.data.local.RoutineExecutionEntity
 import com.example.data.preferences.SaarthiSettingsState
 import com.example.integrations.assistant.AssistantRoleManager
+import com.example.integrations.contacts.ContactsIntegration
 import com.example.integrations.telephony.TelephonyIntegration
 import com.example.memory.MemoryCategory
 import com.example.ui.components.GlassCard
@@ -82,17 +87,41 @@ fun CommunicationAndRoleHubScreen(
     onUpdateCallScreeningPolicy: (silenceFailed: Boolean, blockUnknown: Boolean) -> Unit,
     onApproveAction: (String) -> Unit,
     onDenyAction: (String) -> Unit,
-    onRolesChanged: () -> Unit
+    onRolesChanged: () -> Unit,
+    contactsIntegration: ContactsIntegration? = null
 ) {
+    val scope = rememberCoroutineScope()
     var smsRecipient by remember { mutableStateOf("") }
     var smsBody by remember { mutableStateOf("") }
     var rulePhone by remember { mutableStateOf("") }
     var ruleLabel by remember { mutableStateOf("") }
     var ruleType by remember { mutableStateOf("BLOCK") }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onRolesChanged()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val roleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { onRolesChanged() }
+
+    val smsContactPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickContact()
+    ) { uri ->
+        if (uri != null && contactsIntegration != null) {
+            scope.launch {
+                val picked = contactsIntegration.readPickedContact(uri)
+                if (picked != null) {
+                    smsRecipient = picked.primaryPhone ?: picked.displayName
+                }
+            }
+        }
+    }
 
     HubSubScreenScaffold(
         title = "SMS, Calls & Assistant Role",
@@ -105,9 +134,9 @@ fun CommunicationAndRoleHubScreen(
     ) {
         // SMS Handoff Card
         GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 18.dp) {
-            Text("SMS draft handoff", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text("SMS Composer (Manual Draft)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                text = "Opens your native SMS app with recipient & message prefilled so you review and tap Send. Never sends silently.",
+                text = "Opens your native SMS app pre-filled for manual send only — no SMS permission needed, no silent sending. Enter a contact name (uses Contacts lookup) or phone number, or pick a contact.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -129,47 +158,78 @@ fun CommunicationAndRoleHubScreen(
                 modifier = Modifier.fillMaxWidth().testTag("sms_body_input")
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    if (smsRecipient.isNotBlank() && smsBody.isNotBlank()) {
-                        onDispatchAction(
-                            ActionRequest(
-                                actionId = ActionId.PREPARE_SMS_DRAFT,
-                                parameters = mapOf("recipient" to smsRecipient.trim(), "body" to smsBody.trim()),
-                                rationale = "Prepare SMS draft for '${smsRecipient.trim()}' and open native SMS app for your final review."
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (smsRecipient.isNotBlank() && smsBody.isNotBlank()) {
+                            onDispatchAction(
+                                ActionRequest(
+                                    actionId = ActionId.PREPARE_SMS_DRAFT,
+                                    parameters = mapOf("recipient" to smsRecipient.trim(), "body" to smsBody.trim()),
+                                    rationale = "Resolve '${smsRecipient.trim()}' and open native SMS app pre-filled so you can tap Send manually."
+                                )
                             )
-                        )
-                    }
-                },
-                enabled = smsRecipient.isNotBlank() && smsBody.isNotBlank(),
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().testTag("sms_prepare_button")
-            ) { Text("Prepare SMS draft") }
+                        }
+                    },
+                    enabled = smsRecipient.isNotBlank() && smsBody.isNotBlank(),
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("sms_prepare_button")
+                ) { Text("Open native SMS draft") }
+                if (contactsIntegration != null) {
+                    Button(
+                        onClick = { smsContactPicker.launch(null) },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = Modifier.testTag("sms_pick_contact_button")
+                    ) { Text("Pick contact") }
+                }
+            }
         }
 
         // Call Screening Card
         GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 18.dp) {
             Text(
-                text = "Call Screening (${if (isCallScreeningRoleHeld) "Connected" else "Role required"})",
+                text = "Call Screening (${if (isCallScreeningRoleHeld) "Granted" else "Needs manual settings step"})",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Uses Android's CallScreeningService with sub-millisecond deterministic rules (no LLM inside callbacks). Third-party apps cannot record or auto-answer cellular calls.",
+                text = "Uses Android's CallScreeningService with fast deterministic rules (no LLM inside callbacks). Default behavior for any call with no matching rule is ALLOW.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    val intent = telephonyIntegration?.createCallScreeningRoleIntent()
-                    if (intent != null) roleLauncher.launch(intent)
-                },
-                enabled = !isCallScreeningRoleHeld && telephonyIntegration?.createCallScreeningRoleIntent() != null,
-                shape = CircleShape,
-                modifier = Modifier.testTag("request_call_screening_role_button")
-            ) {
-                Text(if (isCallScreeningRoleHeld) "Call Screening active" else "Select Saarthi for Call Screening")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val intent = telephonyIntegration?.createCallScreeningRoleIntent()
+                            ?: telephonyIntegration?.createDefaultAppsSettingsIntent()
+                        if (intent != null) roleLauncher.launch(intent)
+                    },
+                    enabled = !isCallScreeningRoleHeld && telephonyIntegration != null,
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("request_call_screening_role_button")
+                ) {
+                    Text(if (isCallScreeningRoleHeld) "Call Screening active" else "Set Caller ID & spam app")
+                }
+                if (telephonyIntegration != null) {
+                    Button(
+                        onClick = {
+                            roleLauncher.launch(telephonyIntegration.createDefaultAppsSettingsIntent())
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = Modifier.testTag("open_default_apps_settings_button")
+                    ) {
+                        Text("Default apps settings")
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

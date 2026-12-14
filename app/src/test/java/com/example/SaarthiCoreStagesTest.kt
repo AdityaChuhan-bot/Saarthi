@@ -7,6 +7,8 @@ import com.example.actions.ActionRiskLevel
 import com.example.actions.ActionValidationResult
 import com.example.actions.ActionValidator
 import com.example.actions.ApprovalManager
+import com.example.actions.CapabilityPermissionBadge
+import com.example.actions.PermissionManager
 import com.example.data.ai.LlmEngine
 import com.example.data.ai.ModelLoadState
 import com.example.data.ai.hybrid.ActionIntentPlanner
@@ -25,6 +27,7 @@ import com.example.integrations.calendar.CalendarIntegration
 import com.example.integrations.calendar.SaarthiCalendarEvent
 import com.example.integrations.location.LocationIntegration
 import com.example.integrations.notifications.SaarthiNotificationListener
+import com.example.integrations.sms.SmsIntegration
 import com.example.integrations.telephony.CallScreeningRulesEngine
 import com.example.integrations.telephony.ScreeningDecision
 import com.example.memory.ConversationMemoryManager
@@ -249,6 +252,68 @@ class SaarthiCoreStagesTest {
             blockUnknownCallers = true
         )
         assertEquals(ScreeningDecision.SILENCE, unknownSilenced.decision)
+    }
+
+    @Test
+    fun `call screening default settings strictly ALLOW any call with no matching rule`() {
+        val defaults = SaarthiSettingsState()
+        assertFalse(defaults.callScreenSilenceFailedVerification)
+        assertFalse(defaults.callScreenBlockUnknown)
+
+        val scenarios = listOf(
+            Triple("+919876543210", false, "normal verified/unverified caller"),
+            Triple("+919876543210", true, "caller with failed STIR/SHAKEN verification"),
+            Triple(null, false, "hidden/private number"),
+            Triple("", true, "empty number with failed verification")
+        )
+
+        scenarios.forEach { (number, verificationFailed, label) ->
+            val result = CallScreeningRulesEngine.evaluate(
+                incomingNumber = number,
+                rules = emptyList(),
+                verificationFailed = verificationFailed,
+                silenceFailedVerification = defaults.callScreenSilenceFailedVerification,
+                blockUnknownCallers = defaults.callScreenBlockUnknown
+            )
+            assertEquals("Default policy must ALLOW $label", ScreeningDecision.ALLOW, result.decision)
+        }
+    }
+
+    @Test
+    fun `notification listener string matcher checks exact component name only`() {
+        val pkg = "com.aistudio.saarthi.k7m2px"
+        val cls = "com.example.integrations.notifications.SaarthiNotificationListener"
+
+        assertFalse(PermissionManager.isComponentEnabledInListenerString(null, pkg, cls))
+        assertFalse(PermissionManager.isComponentEnabledInListenerString("", pkg, cls))
+        assertFalse(
+            PermissionManager.isComponentEnabledInListenerString(
+                "com.other.app/com.other.app.Listener:$pkg/com.example.OtherService",
+                pkg,
+                cls
+            )
+        )
+        assertTrue(
+            PermissionManager.isComponentEnabledInListenerString(
+                "com.other.app/com.other.app.Listener:$pkg/$cls",
+                pkg,
+                cls
+            )
+        )
+    }
+
+    @Test
+    fun `sms recipient sanitizer preserves plus and digits without encoding artifacts`() {
+        assertEquals("+919876543210", SmsIntegration.sanitizeSmsRecipientNumber("+91 98765-43210"))
+        assertEquals("5550199999", SmsIntegration.sanitizeSmsRecipientNumber("(555) 019-9999"))
+        assertEquals("", SmsIntegration.sanitizeSmsRecipientNumber("   "))
+    }
+
+    @Test
+    fun `capability permission badges match expected human-readable labels`() {
+        assertEquals("Granted", CapabilityPermissionBadge.GRANTED.label)
+        assertEquals("Not granted", CapabilityPermissionBadge.NOT_GRANTED.label)
+        assertEquals("Needs manual settings step", CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS.label)
     }
 
     // --- Stage D: Hybrid AI Routing, SSRF Protection, Memory Secret Filter, Cloud Fallback ---

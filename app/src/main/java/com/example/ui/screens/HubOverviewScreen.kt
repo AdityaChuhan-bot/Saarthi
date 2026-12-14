@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,16 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PhoneInTalk
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SettingsApplications
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,19 +39,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.actions.ActionRiskLevel
 import com.example.actions.CapabilityDescriptor
 import com.example.actions.CapabilityId
-import com.example.actions.CapabilityStatus
+import com.example.actions.CapabilityPermissionBadge
 import com.example.actions.PendingApproval
+import com.example.actions.PermissionManager
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassIconButton
 import com.example.ui.components.SaarthiBrandPill
@@ -66,6 +77,13 @@ enum class HubSection(val title: String) {
     MEMORY_AUDIT("Memory & Audit")
 }
 
+private data class HubSettingsPrompt(
+    val title: String,
+    val message: String,
+    val actionLabel: String,
+    val settingsIntent: Intent
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HubOverviewScreen(
@@ -79,8 +97,206 @@ fun HubOverviewScreen(
     onApproveAction: (String) -> Unit,
     onDenyAction: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    permissionManager: PermissionManager? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val resolvedPermissionManager = remember(context, permissionManager) {
+        permissionManager ?: PermissionManager(context.applicationContext)
+    }
+
+    var pendingRequestedCapability by remember { mutableStateOf<CapabilityId?>(null) }
+    var pendingSystemFlowCapability by remember { mutableStateOf<CapabilityId?>(null) }
+    var settingsPrompt by remember { mutableStateOf<HubSettingsPrompt?>(null) }
+
+    // Always re-query real Android permission/listener/role state when returning to foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                onRefreshCapabilities()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val systemSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        onRefreshCapabilities()
+        when (pendingSystemFlowCapability) {
+            CapabilityId.NOTIFICATIONS -> {
+                if (resolvedPermissionManager.isNotificationListenerEnabled()) {
+                    settingsPrompt = null
+                } else {
+                    settingsPrompt = HubSettingsPrompt(
+                        title = "Notification Access not granted",
+                        message = "Enable Saarthi under Settings > Notifications > Special app access > Notification access > Saarthi.",
+                        actionLabel = "Open Notification access",
+                        settingsIntent = resolvedPermissionManager.createNotificationAccessSettingsIntent()
+                    )
+                }
+            }
+            CapabilityId.CALL_SCREENING -> {
+                if (resolvedPermissionManager.isCallScreeningRoleHeld()) {
+                    settingsPrompt = null
+                } else {
+                    settingsPrompt = HubSettingsPrompt(
+                        title = "Call Screening app not set",
+                        message = "Select Saarthi under Settings > Apps > Default apps > Caller ID & spam app. Default for unmatched calls is ALLOW.",
+                        actionLabel = "Open Default apps settings",
+                        settingsIntent = resolvedPermissionManager.createDefaultAppsSettingsIntent()
+                    )
+                }
+            }
+            CapabilityId.LOCATION -> {
+                if (resolvedPermissionManager.hasAnyLocationPermission() &&
+                    resolvedPermissionManager.isLocationServiceEnabled()
+                ) {
+                    settingsPrompt = null
+                }
+            }
+            else -> Unit
+        }
+        pendingSystemFlowCapability = null
+    }
+
+    val runtimePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        onRefreshCapabilities()
+        val requestedCap = pendingRequestedCapability
+        pendingRequestedCapability = null
+
+        when (requestedCap) {
+            CapabilityId.CONTACTS -> {
+                if (resolvedPermissionManager.hasContactsPermission()) {
+                    settingsPrompt = null
+                } else {
+                    settingsPrompt = HubSettingsPrompt(
+                        title = "Contacts permission denied",
+                        message = "Contacts access was not granted. You can enable it anytime in Settings > Apps > Saarthi > Permissions.",
+                        actionLabel = "Open App Permissions Settings",
+                        settingsIntent = resolvedPermissionManager.createAppDetailsSettingsIntent()
+                    )
+                }
+            }
+            CapabilityId.CALENDAR -> {
+                if (resolvedPermissionManager.hasCalendarWritePermission()) {
+                    settingsPrompt = null
+                } else {
+                    val partial = resolvedPermissionManager.hasCalendarReadPermission()
+                    settingsPrompt = HubSettingsPrompt(
+                        title = if (partial) "Calendar write permission denied" else "Calendar permission denied",
+                        message = "Enable Calendar permission in Settings > Apps > Saarthi > Permissions for full schedule reading and event creation.",
+                        actionLabel = "Open App Permissions Settings",
+                        settingsIntent = resolvedPermissionManager.createAppDetailsSettingsIntent()
+                    )
+                }
+            }
+            CapabilityId.LOCATION -> {
+                if (resolvedPermissionManager.hasAnyLocationPermission()) {
+                    if (!resolvedPermissionManager.isLocationServiceEnabled()) {
+                        settingsPrompt = HubSettingsPrompt(
+                            title = "Location permission granted, GPS is off",
+                            message = "Turn on device Location Services to capture a foreground fix.",
+                            actionLabel = "Open Location settings",
+                            settingsIntent = resolvedPermissionManager.createLocationSettingsIntent()
+                        )
+                    } else {
+                        settingsPrompt = null
+                    }
+                } else {
+                    settingsPrompt = HubSettingsPrompt(
+                        title = "Location permission denied",
+                        message = "Foreground location was not granted. You can enable it in Settings > Apps > Saarthi > Permissions.",
+                        actionLabel = "Open App Permissions Settings",
+                        settingsIntent = resolvedPermissionManager.createAppDetailsSettingsIntent()
+                    )
+                }
+            }
+            else -> {
+                val anyDenied = results.values.any { !it }
+                if (!anyDenied) settingsPrompt = null
+            }
+        }
+    }
+
+    fun handleCapabilityCardClick(cap: CapabilityDescriptor) {
+        when (cap.id) {
+            CapabilityId.CONTACTS -> {
+                if (!resolvedPermissionManager.hasContactsPermission()) {
+                    pendingRequestedCapability = CapabilityId.CONTACTS
+                    runtimePermissionLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+                } else {
+                    settingsPrompt = null
+                    onOpenSection(HubSection.CONTACTS)
+                }
+            }
+            CapabilityId.CALENDAR -> {
+                if (!resolvedPermissionManager.hasCalendarWritePermission()) {
+                    pendingRequestedCapability = CapabilityId.CALENDAR
+                    runtimePermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.READ_CALENDAR,
+                            Manifest.permission.WRITE_CALENDAR
+                        )
+                    )
+                } else {
+                    settingsPrompt = null
+                    onOpenSection(HubSection.CALENDAR)
+                }
+            }
+            CapabilityId.LOCATION -> {
+                if (!resolvedPermissionManager.hasAnyLocationPermission()) {
+                    pendingRequestedCapability = CapabilityId.LOCATION
+                    runtimePermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                } else if (!resolvedPermissionManager.isLocationServiceEnabled()) {
+                    pendingSystemFlowCapability = CapabilityId.LOCATION
+                    systemSettingsLauncher.launch(resolvedPermissionManager.createLocationSettingsIntent())
+                } else {
+                    settingsPrompt = null
+                    onOpenSection(HubSection.LOCATION)
+                }
+            }
+            CapabilityId.NOTIFICATIONS -> {
+                if (!resolvedPermissionManager.isNotificationListenerEnabled()) {
+                    pendingSystemFlowCapability = CapabilityId.NOTIFICATIONS
+                    systemSettingsLauncher.launch(resolvedPermissionManager.createNotificationAccessSettingsIntent())
+                } else {
+                    settingsPrompt = null
+                    onOpenSettings()
+                }
+            }
+            CapabilityId.SMS -> {
+                // Zero SMS permission required: opens manual SMS draft screen directly
+                settingsPrompt = null
+                onOpenSection(HubSection.COMMUNICATION)
+            }
+            CapabilityId.CALL_SCREENING -> {
+                if (!resolvedPermissionManager.isCallScreeningRoleHeld()) {
+                    pendingSystemFlowCapability = CapabilityId.CALL_SCREENING
+                    val roleIntent = resolvedPermissionManager.createCallScreeningRoleIntent()
+                        ?: resolvedPermissionManager.createDefaultAppsSettingsIntent()
+                    systemSettingsLauncher.launch(roleIntent)
+                } else {
+                    settingsPrompt = null
+                    onOpenSection(HubSection.COMMUNICATION)
+                }
+            }
+            CapabilityId.ASSISTANT_ROLE -> onOpenSection(HubSection.COMMUNICATION)
+            CapabilityId.AUTOMATION -> onOpenSection(HubSection.AUTOMATION)
+            CapabilityId.MEMORY -> onOpenSection(HubSection.MEMORY_AUDIT)
+            else -> onOpenSettings()
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -112,10 +328,54 @@ fun HubOverviewScreen(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Live Android integration status, permissions, approvals, and local tools.",
+                text = "Live Android permission & role status. Tap any capability to grant access or open its tools.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        if (settingsPrompt != null) {
+            val prompt = settingsPrompt!!
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hub_permission_denied_banner"),
+                shape = RoundedCornerShape(20.dp),
+                borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
+                contentPadding = 16.dp
+            ) {
+                Text(
+                    text = prompt.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = prompt.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { systemSettingsLauncher.launch(prompt.settingsIntent) },
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("hub_open_system_settings_button")
+                    ) {
+                        Text(prompt.actionLabel)
+                    }
+                    Button(
+                        onClick = { settingsPrompt = null },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Text("Dismiss")
+                    }
+                }
+            }
         }
 
         if (!feedbackMessage.isNullOrBlank()) {
@@ -197,18 +457,7 @@ fun HubOverviewScreen(
                 capabilities.forEach { cap ->
                     CapabilityStatusRow(
                         descriptor = cap,
-                        onClick = {
-                            when (cap.id) {
-                                CapabilityId.CONTACTS -> onOpenSection(HubSection.CONTACTS)
-                                CapabilityId.CALENDAR -> onOpenSection(HubSection.CALENDAR)
-                                CapabilityId.LOCATION -> onOpenSection(HubSection.LOCATION)
-                                CapabilityId.SMS, CapabilityId.CALL_SCREENING, CapabilityId.ASSISTANT_ROLE ->
-                                    onOpenSection(HubSection.COMMUNICATION)
-                                CapabilityId.AUTOMATION -> onOpenSection(HubSection.AUTOMATION)
-                                CapabilityId.MEMORY -> onOpenSection(HubSection.MEMORY_AUDIT)
-                                else -> onOpenSettings()
-                            }
-                        }
+                        onClick = { handleCapabilityCardClick(cap) }
                     )
                 }
             }
@@ -258,12 +507,10 @@ private fun CapabilityStatusRow(
     descriptor: CapabilityDescriptor,
     onClick: () -> Unit
 ) {
-    val badgeColor = when (descriptor.status) {
-        CapabilityStatus.CONNECTED -> MaterialTheme.colorScheme.primary
-        CapabilityStatus.AVAILABLE -> MaterialTheme.colorScheme.tertiary
-        CapabilityStatus.PERMISSION_REQUIRED, CapabilityStatus.ROLE_REQUIRED -> MaterialTheme.colorScheme.secondary
-        CapabilityStatus.ERROR -> MaterialTheme.colorScheme.error
-        CapabilityStatus.DISABLED, CapabilityStatus.UNSUPPORTED -> MaterialTheme.colorScheme.outline
+    val badgeColor = when (descriptor.permissionBadge) {
+        CapabilityPermissionBadge.GRANTED -> MaterialTheme.colorScheme.primary
+        CapabilityPermissionBadge.NOT_GRANTED -> MaterialTheme.colorScheme.error
+        CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS -> MaterialTheme.colorScheme.secondary
     }
 
     Row(
@@ -271,7 +518,8 @@ private fun CapabilityStatusRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp)
+            .testTag("capability_card_${descriptor.id.name.lowercase()}"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -290,17 +538,18 @@ private fun CapabilityStatusRow(
                 text = descriptor.detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
+            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
+            modifier = Modifier.testTag("capability_badge_${descriptor.id.name.lowercase()}")
         ) {
             Text(
-                text = descriptor.status.label,
+                text = descriptor.permissionBadge.label,
                 style = MonoSmallStyle,
                 color = badgeColor,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

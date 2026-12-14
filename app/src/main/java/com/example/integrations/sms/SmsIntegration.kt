@@ -75,11 +75,12 @@ class SmsIntegration(
 
     /**
      * Opens the user's native SMS application populated with recipient and message body.
+     * Requires zero SMS permissions; user always reviews and taps Send manually.
      */
     fun openNativeSmsComposer(phoneNumber: String, body: String): Pair<Boolean, String> {
-        val cleanNumber = phoneNumber.trim()
-        if (cleanNumber.isEmpty()) return false to "Recipient phone number is empty."
-        val uri = Uri.parse("smsto:${Uri.encode(cleanNumber)}")
+        val dialable = sanitizeSmsRecipientNumber(phoneNumber)
+        if (dialable.isEmpty()) return false to "Recipient phone number is empty or invalid."
+        val uri = Uri.parse("smsto:$dialable")
         val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
             putExtra("sms_body", body.trim())
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -89,7 +90,7 @@ class SmsIntegration(
         }
         return try {
             context.startActivity(intent)
-            true to "Opened SMS app with draft for $cleanNumber. Review and tap Send in your SMS app."
+            true to "Opened native SMS app pre-filled for $dialable. Review and tap Send manually."
         } catch (e: Throwable) {
             false to (e.localizedMessage ?: "Failed to open SMS app.")
         }
@@ -97,5 +98,17 @@ class SmsIntegration(
 
     companion object {
         private val PHONE_DIRECT_REGEX = Regex("^[+]?[0-9\\s\\-().]{5,24}$")
+
+        /**
+         * Strips formatting spaces, dashes, and parentheses while keeping digits and an optional
+         * leading '+' so native SMS apps (e.g., Google Messages) never show URL-encoded `%2B`.
+         */
+        fun sanitizeSmsRecipientNumber(raw: String): String {
+            val trimmed = raw.trim()
+            val hasLeadingPlus = trimmed.startsWith("+")
+            val digitsOnly = trimmed.filter { it.isDigit() }
+            if (digitsOnly.isEmpty()) return ""
+            return if (hasLeadingPlus) "+$digitsOnly" else digitsOnly
+        }
     }
 }

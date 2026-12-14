@@ -8,8 +8,11 @@ import com.example.data.ai.ModelLoadState
 import com.example.data.preferences.SaarthiSettingsState
 
 /**
- * Computes real, honest availability and connection states for every Saarthi capability.
- * Never reports fake "Connected" statuses.
+ * Computes real, honest availability and permission states for every Saarthi capability.
+ * Never reports fake "Connected" or "Granted" statuses.
+ *
+ * The 6 primary interactive capabilities appear first in explicit verification order:
+ * Contacts -> Calendar -> Location -> Notifications -> SMS composer -> Call screening.
  */
 class CapabilityRegistry(
     private val context: Context,
@@ -21,65 +24,77 @@ class CapabilityRegistry(
         settings: SaarthiSettingsState,
         hasCloudApiKey: Boolean
     ): List<CapabilityDescriptor> {
-        val localAiDescriptor = when (modelState) {
-            is ModelLoadState.Loaded -> CapabilityDescriptor(
-                id = CapabilityId.LOCAL_AI,
-                title = CapabilityId.LOCAL_AI.label,
+        val contactsDescriptor = if (permissionManager.hasContactsPermission()) {
+            CapabilityDescriptor(
+                id = CapabilityId.CONTACTS,
+                title = CapabilityId.CONTACTS.label,
                 status = CapabilityStatus.CONNECTED,
-                detail = "Gemma 3n loaded (${modelState.formattedSize})",
-                actionHint = "Primary local engine"
+                detail = "READ_CONTACTS granted. On-device contact lookup and picker ready.",
+                actionHint = "Open contacts",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
-            is ModelLoadState.Loading -> CapabilityDescriptor(
-                id = CapabilityId.LOCAL_AI,
-                title = CapabilityId.LOCAL_AI.label,
-                status = CapabilityStatus.AVAILABLE,
-                detail = "Loading local Gemma 3n model…",
-                actionHint = "Initializing"
-            )
-            is ModelLoadState.NotLoaded -> CapabilityDescriptor(
-                id = CapabilityId.LOCAL_AI,
-                title = CapabilityId.LOCAL_AI.label,
-                status = CapabilityStatus.DISABLED,
-                detail = "Model file missing at internal models/gemma-3n-E2B-it-int4.task",
-                actionHint = "Reload model"
-            )
-            is ModelLoadState.Error -> CapabilityDescriptor(
-                id = CapabilityId.LOCAL_AI,
-                title = CapabilityId.LOCAL_AI.label,
-                status = CapabilityStatus.ERROR,
-                detail = modelState.message,
-                actionHint = "Retry load"
+        } else {
+            CapabilityDescriptor(
+                id = CapabilityId.CONTACTS,
+                title = CapabilityId.CONTACTS.label,
+                status = CapabilityStatus.PERMISSION_REQUIRED,
+                detail = "Tap to request READ_CONTACTS for on-device contact lookup. Contact picker also works anytime.",
+                actionHint = "Request permission",
+                permissionBadge = CapabilityPermissionBadge.NOT_GRANTED
             )
         }
 
-        val cloudDescriptor = when {
-            settings.localOnlyMode -> CapabilityDescriptor(
-                id = CapabilityId.CLOUD_AI,
-                title = CapabilityId.CLOUD_AI.label,
-                status = CapabilityStatus.DISABLED,
-                detail = "Local-only mode is active; cloud inference is blocked.",
-                actionHint = "Local-only"
+        val calendarDescriptor = when {
+            permissionManager.hasCalendarWritePermission() -> CapabilityDescriptor(
+                id = CapabilityId.CALENDAR,
+                title = CapabilityId.CALENDAR.label,
+                status = CapabilityStatus.CONNECTED,
+                detail = "READ_CALENDAR & WRITE_CALENDAR granted. Schedule reading and event creation active.",
+                actionHint = "Open calendar",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
-            !settings.cloudFallback -> CapabilityDescriptor(
-                id = CapabilityId.CLOUD_AI,
-                title = CapabilityId.CLOUD_AI.label,
-                status = CapabilityStatus.DISABLED,
-                detail = "Optional secondary cloud inference is disabled by default.",
-                actionHint = "Configure"
-            )
-            !hasCloudApiKey || settings.cloudProviderEndpoint.isBlank() -> CapabilityDescriptor(
-                id = CapabilityId.CLOUD_AI,
-                title = CapabilityId.CLOUD_AI.label,
+            permissionManager.hasCalendarReadPermission() -> CapabilityDescriptor(
+                id = CapabilityId.CALENDAR,
+                title = CapabilityId.CALENDAR.label,
                 status = CapabilityStatus.AVAILABLE,
-                detail = "Enabled, but provider endpoint or Keystore API key is not configured.",
-                actionHint = "Add API key"
+                detail = "Read granted, write not granted. Tap to request WRITE_CALENDAR or open Calendar.",
+                actionHint = "Grant write",
+                permissionBadge = CapabilityPermissionBadge.NOT_GRANTED
             )
             else -> CapabilityDescriptor(
-                id = CapabilityId.CLOUD_AI,
-                title = CapabilityId.CLOUD_AI.label,
+                id = CapabilityId.CALENDAR,
+                title = CapabilityId.CALENDAR.label,
+                status = CapabilityStatus.PERMISSION_REQUIRED,
+                detail = "Tap to request Calendar permission for schedule reading and event creation.",
+                actionHint = "Request permission",
+                permissionBadge = CapabilityPermissionBadge.NOT_GRANTED
+            )
+        }
+
+        val locationDescriptor = when {
+            !permissionManager.hasAnyLocationPermission() -> CapabilityDescriptor(
+                id = CapabilityId.LOCATION,
+                title = CapabilityId.LOCATION.label,
+                status = CapabilityStatus.PERMISSION_REQUIRED,
+                detail = "Tap to request foreground location permission for current position & distance.",
+                actionHint = "Request permission",
+                permissionBadge = CapabilityPermissionBadge.NOT_GRANTED
+            )
+            !permissionManager.isLocationServiceEnabled() -> CapabilityDescriptor(
+                id = CapabilityId.LOCATION,
+                title = CapabilityId.LOCATION.label,
+                status = CapabilityStatus.DISABLED,
+                detail = "Location permission is granted, but device Location Services (GPS) is turned off.",
+                actionHint = "Enable GPS",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+            else -> CapabilityDescriptor(
+                id = CapabilityId.LOCATION,
+                title = CapabilityId.LOCATION.label,
                 status = CapabilityStatus.CONNECTED,
-                detail = "${settings.cloudProviderName} configured (Keystore-backed, consent-gated).",
-                actionHint = "Manage"
+                detail = "Foreground location granted & active. Saved places, distance, and Maps handoff ready.",
+                actionHint = "Open location",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
         }
 
@@ -89,88 +104,25 @@ class CapabilityRegistry(
                 id = CapabilityId.NOTIFICATIONS,
                 title = CapabilityId.NOTIFICATIONS.label,
                 status = CapabilityStatus.PERMISSION_REQUIRED,
-                detail = "Grant Android Notification Access to capture local alerts.",
-                actionHint = "Open access"
+                detail = "Tap to open Settings > Notifications > Special app access > Notification access > Saarthi.",
+                actionHint = "Open access",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
             )
             !settings.notificationsDigest -> CapabilityDescriptor(
                 id = CapabilityId.NOTIFICATIONS,
                 title = CapabilityId.NOTIFICATIONS.label,
                 status = CapabilityStatus.DISABLED,
-                detail = "Android access granted, but Saarthi digest toggle is off.",
-                actionHint = "Enable digest"
+                detail = "Android Notification Access is granted, but Saarthi digest capture is toggled off in Settings.",
+                actionHint = "Enable digest",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
             )
             else -> CapabilityDescriptor(
                 id = CapabilityId.NOTIFICATIONS,
                 title = CapabilityId.NOTIFICATIONS.label,
                 status = CapabilityStatus.CONNECTED,
-                detail = "Filtering, categorization, and local Room digest active.",
-                actionHint = "Manage"
-            )
-        }
-
-        val contactsDescriptor = if (permissionManager.hasContactsPermission()) {
-            CapabilityDescriptor(
-                id = CapabilityId.CONTACTS,
-                title = CapabilityId.CONTACTS.label,
-                status = CapabilityStatus.CONNECTED,
-                detail = "On-device contact lookup and picker ready.",
-                actionHint = "Search"
-            )
-        } else {
-            CapabilityDescriptor(
-                id = CapabilityId.CONTACTS,
-                title = CapabilityId.CONTACTS.label,
-                status = CapabilityStatus.PERMISSION_REQUIRED,
-                detail = "Contact picker works anytime; grant READ_CONTACTS for voice/text lookup.",
-                actionHint = "Grant permission"
-            )
-        }
-
-        val calendarDescriptor = when {
-            permissionManager.hasCalendarWritePermission() -> CapabilityDescriptor(
-                id = CapabilityId.CALENDAR,
-                title = CapabilityId.CALENDAR.label,
-                status = CapabilityStatus.CONNECTED,
-                detail = "Read, search, conflict checks, and event creation enabled.",
-                actionHint = "Open calendar"
-            )
-            permissionManager.hasCalendarReadPermission() -> CapabilityDescriptor(
-                id = CapabilityId.CALENDAR,
-                title = CapabilityId.CALENDAR.label,
-                status = CapabilityStatus.AVAILABLE,
-                detail = "Read-only granted; event creation uses Calendar app handoff.",
-                actionHint = "Grant write"
-            )
-            else -> CapabilityDescriptor(
-                id = CapabilityId.CALENDAR,
-                title = CapabilityId.CALENDAR.label,
-                status = CapabilityStatus.PERMISSION_REQUIRED,
-                detail = "Grant Calendar permission for schedule reading, or use Calendar intents.",
-                actionHint = "Grant permission"
-            )
-        }
-
-        val locationDescriptor = when {
-            !permissionManager.hasAnyLocationPermission() -> CapabilityDescriptor(
-                id = CapabilityId.LOCATION,
-                title = CapabilityId.LOCATION.label,
-                status = CapabilityStatus.PERMISSION_REQUIRED,
-                detail = "Foreground location required for current position & distance.",
-                actionHint = "Grant location"
-            )
-            !permissionManager.isLocationServiceEnabled() -> CapabilityDescriptor(
-                id = CapabilityId.LOCATION,
-                title = CapabilityId.LOCATION.label,
-                status = CapabilityStatus.DISABLED,
-                detail = "Permission granted, but device GPS/Location service is turned off.",
-                actionHint = "Enable GPS"
-            )
-            else -> CapabilityDescriptor(
-                id = CapabilityId.LOCATION,
-                title = CapabilityId.LOCATION.label,
-                status = CapabilityStatus.CONNECTED,
-                detail = "Foreground location, saved places, distance, and Maps handoff ready.",
-                actionHint = "Open places"
+                detail = "NotificationListenerService enabled and local Room digest active.",
+                actionHint = "Manage",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
         }
 
@@ -178,14 +130,19 @@ class CapabilityRegistry(
             .resolveActivity(context.packageManager) != null
         val smsDescriptor = CapabilityDescriptor(
             id = CapabilityId.SMS,
-            title = CapabilityId.SMS.label,
+            title = "SMS Composer",
             status = if (hasSmsApp) CapabilityStatus.AVAILABLE else CapabilityStatus.UNSUPPORTED,
             detail = if (hasSmsApp) {
-                "Drafts & native SMS app handoff with explicit user review."
+                "Opens a native SMS draft for manual send only — no SMS permission needed, no silent sending."
             } else {
-                "No SMS messaging app detected on this device."
+                "No native SMS app detected on this device."
             },
-            actionHint = "Draft SMS"
+            actionHint = "Open SMS draft",
+            permissionBadge = if (hasSmsApp) {
+                CapabilityPermissionBadge.GRANTED
+            } else {
+                CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            }
         )
 
         val callScreeningDescriptor = when {
@@ -194,21 +151,94 @@ class CapabilityRegistry(
                 title = CapabilityId.CALL_SCREENING.label,
                 status = CapabilityStatus.UNSUPPORTED,
                 detail = "Android Call Screening role is not available on this device.",
-                actionHint = "Unavailable"
+                actionHint = "Unavailable",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
             )
             permissionManager.isCallScreeningRoleHeld() -> CapabilityDescriptor(
                 id = CapabilityId.CALL_SCREENING,
                 title = CapabilityId.CALL_SCREENING.label,
                 status = CapabilityStatus.CONNECTED,
-                detail = "Deterministic CallScreeningService active (allow/block/spam rules).",
-                actionHint = "Manage rules"
+                detail = "Active Caller ID & spam app. Unmatched calls default to ALLOW; tap to manage rules.",
+                actionHint = "Manage rules",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
             else -> CapabilityDescriptor(
                 id = CapabilityId.CALL_SCREENING,
                 title = CapabilityId.CALL_SCREENING.label,
                 status = CapabilityStatus.ROLE_REQUIRED,
-                detail = "Select Saarthi as your Call Screening app to screen incoming calls.",
-                actionHint = "Request role"
+                detail = "Tap to set Saarthi as your Caller ID & spam app via Android role prompt. Default for unmatched calls is ALLOW.",
+                actionHint = "Request role",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+        }
+
+        val localAiDescriptor = when (modelState) {
+            is ModelLoadState.Loaded -> CapabilityDescriptor(
+                id = CapabilityId.LOCAL_AI,
+                title = CapabilityId.LOCAL_AI.label,
+                status = CapabilityStatus.CONNECTED,
+                detail = "Gemma 3n loaded (${modelState.formattedSize})",
+                actionHint = "Primary local engine",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
+            )
+            is ModelLoadState.Loading -> CapabilityDescriptor(
+                id = CapabilityId.LOCAL_AI,
+                title = CapabilityId.LOCAL_AI.label,
+                status = CapabilityStatus.AVAILABLE,
+                detail = "Loading local Gemma 3n model…",
+                actionHint = "Initializing",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
+            )
+            is ModelLoadState.NotLoaded -> CapabilityDescriptor(
+                id = CapabilityId.LOCAL_AI,
+                title = CapabilityId.LOCAL_AI.label,
+                status = CapabilityStatus.DISABLED,
+                detail = "Model file missing at internal models/gemma-3n-E2B-it-int4.task",
+                actionHint = "Reload model",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+            is ModelLoadState.Error -> CapabilityDescriptor(
+                id = CapabilityId.LOCAL_AI,
+                title = CapabilityId.LOCAL_AI.label,
+                status = CapabilityStatus.ERROR,
+                detail = modelState.message,
+                actionHint = "Retry load",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+        }
+
+        val cloudDescriptor = when {
+            settings.localOnlyMode -> CapabilityDescriptor(
+                id = CapabilityId.CLOUD_AI,
+                title = CapabilityId.CLOUD_AI.label,
+                status = CapabilityStatus.DISABLED,
+                detail = "Local-only mode is active; cloud inference is blocked.",
+                actionHint = "Local-only",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+            !settings.cloudFallback -> CapabilityDescriptor(
+                id = CapabilityId.CLOUD_AI,
+                title = CapabilityId.CLOUD_AI.label,
+                status = CapabilityStatus.DISABLED,
+                detail = "Optional secondary cloud inference is disabled by default.",
+                actionHint = "Configure",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+            !hasCloudApiKey || settings.cloudProviderEndpoint.isBlank() -> CapabilityDescriptor(
+                id = CapabilityId.CLOUD_AI,
+                title = CapabilityId.CLOUD_AI.label,
+                status = CapabilityStatus.AVAILABLE,
+                detail = "Enabled, but provider endpoint or Keystore API key is not configured.",
+                actionHint = "Add API key",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            )
+            else -> CapabilityDescriptor(
+                id = CapabilityId.CLOUD_AI,
+                title = CapabilityId.CLOUD_AI.label,
+                status = CapabilityStatus.CONNECTED,
+                detail = "${settings.cloudProviderName} configured (Keystore-backed, consent-gated).",
+                actionHint = "Manage",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
         }
 
@@ -218,21 +248,24 @@ class CapabilityRegistry(
                 title = CapabilityId.ASSISTANT_ROLE.label,
                 status = CapabilityStatus.CONNECTED,
                 detail = "Saarthi is set as the default digital assistant (explicit invocation).",
-                actionHint = "Configured"
+                actionHint = "Configured",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
             permissionManager.isAssistantRoleAvailable() -> CapabilityDescriptor(
                 id = CapabilityId.ASSISTANT_ROLE,
                 title = CapabilityId.ASSISTANT_ROLE.label,
                 status = CapabilityStatus.ROLE_REQUIRED,
                 detail = "Eligible via ACTION_ASSIST & VoiceInteractionService. No always-on mic.",
-                actionHint = "Set assistant"
+                actionHint = "Set assistant",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
             )
             else -> CapabilityDescriptor(
                 id = CapabilityId.ASSISTANT_ROLE,
                 title = CapabilityId.ASSISTANT_ROLE.label,
                 status = CapabilityStatus.AVAILABLE,
                 detail = "ROLE_ASSISTANT unavailable on this ROM; ACTION_ASSIST shortcut supported.",
-                actionHint = "System settings"
+                actionHint = "System settings",
+                permissionBadge = CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
             )
         }
 
@@ -247,21 +280,24 @@ class CapabilityRegistry(
                 title = CapabilityId.VOICE.label,
                 status = CapabilityStatus.PERMISSION_REQUIRED,
                 detail = "Grant microphone permission for speech recognition. TTS works locally.",
-                actionHint = "Grant mic"
+                actionHint = "Grant mic",
+                permissionBadge = CapabilityPermissionBadge.NOT_GRANTED
             )
             !speechAvailable -> CapabilityDescriptor(
                 id = CapabilityId.VOICE,
                 title = CapabilityId.VOICE.label,
                 status = CapabilityStatus.AVAILABLE,
                 detail = "Local Text-to-Speech ready; no system SpeechRecognizer service found.",
-                actionHint = "Voice settings"
+                actionHint = "Voice settings",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
             else -> CapabilityDescriptor(
                 id = CapabilityId.VOICE,
                 title = CapabilityId.VOICE.label,
                 status = CapabilityStatus.CONNECTED,
                 detail = "Explicit mic speech-to-text & local Text-to-Speech ready.",
-                actionHint = "Voice settings"
+                actionHint = "Voice settings",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
         }
 
@@ -271,7 +307,8 @@ class CapabilityRegistry(
                 title = CapabilityId.AUTOMATION.label,
                 status = CapabilityStatus.CONNECTED,
                 detail = "WorkManager reminders, routines, and daily briefings active.",
-                actionHint = "Manage"
+                actionHint = "Manage",
+                permissionBadge = CapabilityPermissionBadge.GRANTED
             )
         } else {
             CapabilityDescriptor(
@@ -279,7 +316,8 @@ class CapabilityRegistry(
                 title = CapabilityId.AUTOMATION.label,
                 status = CapabilityStatus.PERMISSION_REQUIRED,
                 detail = "Grant POST_NOTIFICATIONS so scheduled reminders can alert you.",
-                actionHint = "Grant alerts"
+                actionHint = "Grant alerts",
+                permissionBadge = CapabilityPermissionBadge.NOT_GRANTED
             )
         }
 
@@ -292,18 +330,25 @@ class CapabilityRegistry(
             } else {
                 "Personal memory recording is disabled."
             },
-            actionHint = "Manage"
+            actionHint = "Manage",
+            permissionBadge = if (settings.memoryEnabled) {
+                CapabilityPermissionBadge.GRANTED
+            } else {
+                CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS
+            }
         )
 
         return listOf(
-            localAiDescriptor,
-            cloudDescriptor,
-            notifDescriptor,
+            // 6 primary capabilities in exact verification order:
             contactsDescriptor,
             calendarDescriptor,
             locationDescriptor,
+            notifDescriptor,
             smsDescriptor,
             callScreeningDescriptor,
+            // Remaining system & AI capabilities:
+            localAiDescriptor,
+            cloudDescriptor,
             assistantRoleDescriptor,
             voiceDescriptor,
             automationDescriptor,

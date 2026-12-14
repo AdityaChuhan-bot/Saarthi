@@ -311,14 +311,18 @@ fun SaarthiApp(
                                         onOpenSection = { activeHubSection = it },
                                         onApproveAction = viewModel::approvePendingAction,
                                         onDenyAction = viewModel::denyPendingAction,
-                                        onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) }
+                                        onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
+                                        permissionManager = resolvedPermissionManager
                                     )
 
                                     HubSection.CONTACTS -> {
                                         val contacts by viewModel.contactsResults.collectAsStateWithLifecycle()
+                                        val hasContactsPerm = remember(capabilities) {
+                                            resolvedPermissionManager.hasContactsPermission()
+                                        }
                                         ContactsHubScreen(
                                             contacts = contacts,
-                                            hasContactsPermission = resolvedPermissionManager.hasContactsPermission(),
+                                            hasContactsPermission = hasContactsPerm,
                                             contactsIntegration = contactsIntegration,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
@@ -336,11 +340,14 @@ fun SaarthiApp(
                                         val events by viewModel.calendarEvents.collectAsStateWithLifecycle()
                                         val freeSlots by viewModel.calendarFreeSlots.collectAsStateWithLifecycle()
                                         val conflicts by viewModel.calendarConflictsCount.collectAsStateWithLifecycle()
+                                        val hasCalendarReadPerm = remember(capabilities) {
+                                            resolvedPermissionManager.hasCalendarReadPermission()
+                                        }
                                         CalendarHubScreen(
                                             events = events,
                                             freeSlots = freeSlots,
                                             conflictsCount = conflicts,
-                                            hasCalendarRead = resolvedPermissionManager.hasCalendarReadPermission(),
+                                            hasCalendarRead = hasCalendarReadPerm,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
                                             onBack = { activeHubSection = HubSection.OVERVIEW },
@@ -355,10 +362,13 @@ fun SaarthiApp(
                                     HubSection.LOCATION -> {
                                         val currentLoc by viewModel.currentLocation.collectAsStateWithLifecycle()
                                         val savedLocs by viewModel.savedLocations.collectAsStateWithLifecycle()
+                                        val hasLocationPerm = remember(capabilities) {
+                                            resolvedPermissionManager.hasAnyLocationPermission()
+                                        }
                                         LocationAndSystemHubScreen(
                                             currentLocation = currentLoc,
                                             savedLocations = savedLocs,
-                                            hasLocationPermission = resolvedPermissionManager.hasAnyLocationPermission(),
+                                            hasLocationPermission = hasLocationPerm,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
                                             onBack = { activeHubSection = HubSection.OVERVIEW },
@@ -374,14 +384,20 @@ fun SaarthiApp(
                                     HubSection.COMMUNICATION -> {
                                         val callRules by viewModel.callRules.collectAsStateWithLifecycle()
                                         val callLogs by viewModel.callScreeningLogs.collectAsStateWithLifecycle()
+                                        val callRoleHeld = remember(capabilities) {
+                                            resolvedPermissionManager.isCallScreeningRoleHeld()
+                                        }
+                                        val assistantRoleHeld = remember(capabilities) {
+                                            resolvedPermissionManager.isAssistantRoleHeld()
+                                        }
                                         CommunicationAndRoleHubScreen(
                                             settings = settingsUi.settings,
                                             callRules = callRules,
                                             callLogs = callLogs,
                                             telephonyIntegration = telephonyIntegration,
                                             assistantRoleManager = assistantRoleManager,
-                                            isCallScreeningRoleHeld = resolvedPermissionManager.isCallScreeningRoleHeld(),
-                                            isAssistantRoleHeld = resolvedPermissionManager.isAssistantRoleHeld(),
+                                            isCallScreeningRoleHeld = callRoleHeld,
+                                            isAssistantRoleHeld = assistantRoleHeld,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
                                             onBack = { activeHubSection = HubSection.OVERVIEW },
@@ -391,7 +407,8 @@ fun SaarthiApp(
                                             onUpdateCallScreeningPolicy = viewModel::updateCallScreeningPolicy,
                                             onApproveAction = viewModel::approvePendingAction,
                                             onDenyAction = viewModel::denyPendingAction,
-                                            onRolesChanged = viewModel::refreshCapabilities
+                                            onRolesChanged = viewModel::refreshCapabilities,
+                                            contactsIntegration = contactsIntegration
                                         )
                                     }
 
