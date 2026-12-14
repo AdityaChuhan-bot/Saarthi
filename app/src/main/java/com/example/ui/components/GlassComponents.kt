@@ -27,9 +27,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -65,6 +67,7 @@ import com.example.ui.theme.SaarthiShadow
 enum class SaarthiTab(val route: String) {
     HOME("home_dashboard"),
     ASSISTANT("assistant_chat"),
+    HUB("hub_capabilities"),
     SETTINGS("settings")
 }
 
@@ -354,6 +357,13 @@ fun FloatingGlassNavBar(
                     modifier = Modifier.testTag("nav_tab_assistant")
                 )
                 NavPillItem(
+                    label = stringResource(R.string.nav_hub),
+                    icon = if (currentTab == SaarthiTab.HUB) Icons.Filled.GridView else Icons.Outlined.GridView,
+                    selected = currentTab == SaarthiTab.HUB,
+                    onClick = { onSelectTab(SaarthiTab.HUB) },
+                    modifier = Modifier.testTag("nav_tab_hub")
+                )
+                NavPillItem(
                     label = stringResource(R.string.nav_settings),
                     icon = if (currentTab == SaarthiTab.SETTINGS) Icons.Filled.Settings else Icons.Outlined.Settings,
                     selected = currentTab == SaarthiTab.SETTINGS,
@@ -441,6 +451,13 @@ fun GlassNavRail(
                 selected = currentTab == SaarthiTab.ASSISTANT,
                 onClick = { onSelectTab(SaarthiTab.ASSISTANT) },
                 modifier = Modifier.testTag("nav_rail_assistant")
+            )
+            RailItem(
+                label = stringResource(R.string.nav_hub),
+                icon = if (currentTab == SaarthiTab.HUB) Icons.Filled.GridView else Icons.Outlined.GridView,
+                selected = currentTab == SaarthiTab.HUB,
+                onClick = { onSelectTab(SaarthiTab.HUB) },
+                modifier = Modifier.testTag("nav_rail_hub")
             )
             RailItem(
                 label = stringResource(R.string.nav_settings),

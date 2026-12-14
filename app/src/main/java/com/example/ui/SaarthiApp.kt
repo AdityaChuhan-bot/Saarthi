@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,31 +30,72 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.actions.ActionId
+import com.example.actions.ActionRequest
+import com.example.actions.PermissionManager
+import com.example.integrations.assistant.AssistantRoleManager
+import com.example.integrations.contacts.ContactsIntegration
+import com.example.integrations.telephony.TelephonyIntegration
 import com.example.ui.components.AtmosphericBackdrop
 import com.example.ui.components.FloatingGlassNavBar
 import com.example.ui.components.GlassNavRail
 import com.example.ui.components.SaarthiTab
 import com.example.ui.screens.AssistantChatScreen
+import com.example.ui.screens.AutomationHubScreen
+import com.example.ui.screens.CalendarHubScreen
+import com.example.ui.screens.CommunicationAndRoleHubScreen
+import com.example.ui.screens.ContactsHubScreen
 import com.example.ui.screens.HomeDashboardScreen
+import com.example.ui.screens.HubOverviewScreen
+import com.example.ui.screens.HubSection
+import com.example.ui.screens.LocationAndSystemHubScreen
+import com.example.ui.screens.MemoryAndAuditHubScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.voice.SaarthiVoiceManager
 
 @Composable
 fun SaarthiApp(
     viewModel: SaarthiViewModel,
+    permissionManager: PermissionManager? = null,
+    contactsIntegration: ContactsIntegration? = null,
+    telephonyIntegration: TelephonyIntegration? = null,
+    assistantRoleManager: AssistantRoleManager? = null,
+    voiceManager: SaarthiVoiceManager? = null,
+    startInAssistant: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resolvedPermissionManager = remember(context, permissionManager) {
+        permissionManager ?: PermissionManager(context.applicationContext)
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: SaarthiTab.HOME.route
 
     val currentTab = when (currentRoute) {
         SaarthiTab.ASSISTANT.route -> SaarthiTab.ASSISTANT
+        SaarthiTab.HUB.route -> SaarthiTab.HUB
         SaarthiTab.SETTINGS.route -> SaarthiTab.SETTINGS
         else -> SaarthiTab.HOME
     }
 
     var voiceNotice by remember { mutableStateOf<String?>(null) }
+    var activeHubSection by rememberSaveable { mutableStateOf(HubSection.OVERVIEW) }
+
+    val permissionPrompt by viewModel.permissionPrompt.collectAsStateWithLifecycle()
+    val multiPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.clearPermissionPrompt()
+        viewModel.refreshCapabilities()
+    }
+
+    LaunchedEffect(permissionPrompt) {
+        val prompt = permissionPrompt
+        if (prompt != null && prompt.permissions.isNotEmpty()) {
+            multiPermLauncher.launch(prompt.permissions.toTypedArray())
+        }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -69,16 +112,30 @@ fun SaarthiApp(
     }
 
     fun launchSpeechRecognizer() {
+        val langTag = viewModel.settingsState.value.settings.voiceLanguageTag
+        // Prefer native on-device SpeechRecognizer when available
+        val startedInline = voiceManager?.startListening(
+            languageTag = langTag,
+            onFinalResult = { transcript ->
+                voiceNotice = null
+                viewModel.submitPrompt(transcript)
+            },
+            onErrorMessage = { msg ->
+                voiceNotice = msg
+            }
+        ) ?: false
+
+        if (startedInline) {
+            voiceNotice = null
+            return
+        }
+
+        // Fallback to Android RecognizerIntent
         val assistantName = viewModel.chatHeaderOrbState.value.assistantDisplayName
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                context.getString(R.string.hero_ask_title, assistantName)
-            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.hero_ask_title, assistantName))
+            if (langTag.isNotBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
         }
         val canHandle = intent.resolveActivity(context.packageManager) != null
         if (canHandle) {
@@ -127,12 +184,21 @@ fun SaarthiApp(
     fun navigateToTab(tab: SaarthiTab) {
         if (tab.route == currentRoute) return
         voiceNotice = null
+        if (tab == SaarthiTab.HUB) {
+            viewModel.refreshCapabilities()
+        }
         navController.navigate(tab.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    LaunchedEffect(startInAssistant) {
+        if (startInAssistant) {
+            navigateToTab(SaarthiTab.ASSISTANT)
         }
     }
 
@@ -157,7 +223,7 @@ fun SaarthiApp(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = SaarthiTab.HOME.route,
+                        startDestination = if (startInAssistant) SaarthiTab.ASSISTANT.route else SaarthiTab.HOME.route,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         composable(SaarthiTab.HOME.route) {
@@ -177,16 +243,20 @@ fun SaarthiApp(
                                             triggerVoiceCapture()
                                         }
                                     },
-                                    onAddReminder = viewModel::addReminder,
+                                    onAddReminder = { title, time -> viewModel.addReminder(title, time) },
                                     onToggleReminder = viewModel::toggleReminder,
                                     onDeleteReminder = viewModel::deleteReminder,
                                     onMarkNotificationRead = viewModel::markNotificationRead,
-                                    onMarkAllNotificationsRead = viewModel::markAllNotificationsRead
+                                    onToggleNotificationUnread = viewModel::toggleNotificationUnread,
+                                    onMarkAllNotificationsRead = viewModel::markAllNotificationsRead,
+                                    onClearAllNotifications = viewModel::clearAllNotifications
                                 )
                             }
                         }
 
                         composable(SaarthiTab.ASSISTANT.route) {
+                            val pendingApproval by viewModel.pendingApproval.collectAsStateWithLifecycle()
+                            val voiceUiState by viewModel.voiceState.collectAsStateWithLifecycle()
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
@@ -195,6 +265,9 @@ fun SaarthiApp(
                                     headerOrbStateFlow = viewModel.chatHeaderOrbState,
                                     threadStateFlow = viewModel.chatThreadState,
                                     editingMessageFlow = viewModel.editingMessage,
+                                    pendingApproval = pendingApproval,
+                                    onApproveAction = viewModel::approvePendingAction,
+                                    onDenyAction = viewModel::denyPendingAction,
                                     onNavigateBack = { navigateToTab(SaarthiTab.HOME) },
                                     onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
                                     onToggleOrb = viewModel::toggleOrbMode,
@@ -203,18 +276,189 @@ fun SaarthiApp(
                                         viewModel.submitPrompt(prompt)
                                     },
                                     onStopGeneration = viewModel::stopGeneration,
+                                    onSpeakMessage = viewModel::speakMessage,
+                                    onStopSpeaking = viewModel::stopSpeaking,
                                     onStartEditMessage = viewModel::startEditingMessage,
                                     onCancelEditMessage = viewModel::cancelEditingMessage,
                                     onRegenerateResponse = viewModel::regenerateResponse,
                                     onClearConversation = viewModel::clearConversation,
                                     onVoiceMicRequested = ::triggerVoiceCapture,
-                                    voiceNotice = voiceNotice
+                                    voiceNotice = voiceUiState.partialTranscript.takeIf { it.isNotBlank() }
+                                        ?: voiceUiState.statusNote
+                                        ?: voiceNotice
                                 )
+                            }
+                        }
+
+                        composable(SaarthiTab.HUB.route) {
+                            val capabilities by viewModel.capabilities.collectAsStateWithLifecycle()
+                            val pendingApproval by viewModel.pendingApproval.collectAsStateWithLifecycle()
+                            val feedback by viewModel.hubFeedback.collectAsStateWithLifecycle()
+                            val settingsUi by viewModel.settingsState.collectAsStateWithLifecycle()
+
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                when (activeHubSection) {
+                                    HubSection.OVERVIEW -> HubOverviewScreen(
+                                        assistantName = settingsUi.settings.personalization.effectiveAssistantName,
+                                        capabilities = capabilities,
+                                        pendingApproval = pendingApproval,
+                                        feedbackMessage = feedback,
+                                        onDismissFeedback = viewModel::clearHubFeedback,
+                                        onRefreshCapabilities = viewModel::refreshCapabilities,
+                                        onOpenSection = { activeHubSection = it },
+                                        onApproveAction = viewModel::approvePendingAction,
+                                        onDenyAction = viewModel::denyPendingAction,
+                                        onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) }
+                                    )
+
+                                    HubSection.CONTACTS -> {
+                                        val contacts by viewModel.contactsResults.collectAsStateWithLifecycle()
+                                        ContactsHubScreen(
+                                            contacts = contacts,
+                                            hasContactsPermission = resolvedPermissionManager.hasContactsPermission(),
+                                            contactsIntegration = contactsIntegration,
+                                            feedbackMessage = feedback,
+                                            pendingApproval = pendingApproval,
+                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onSearch = viewModel::searchContactsInHub,
+                                            onContactPicked = viewModel::addPickedContactToResults,
+                                            onDispatchAction = viewModel::dispatchDirectAction,
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction,
+                                            onPermissionResult = viewModel::refreshCapabilities
+                                        )
+                                    }
+
+                                    HubSection.CALENDAR -> {
+                                        val events by viewModel.calendarEvents.collectAsStateWithLifecycle()
+                                        val freeSlots by viewModel.calendarFreeSlots.collectAsStateWithLifecycle()
+                                        val conflicts by viewModel.calendarConflictsCount.collectAsStateWithLifecycle()
+                                        CalendarHubScreen(
+                                            events = events,
+                                            freeSlots = freeSlots,
+                                            conflictsCount = conflicts,
+                                            hasCalendarRead = resolvedPermissionManager.hasCalendarReadPermission(),
+                                            feedbackMessage = feedback,
+                                            pendingApproval = pendingApproval,
+                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onRefreshCalendar = { viewModel.refreshCalendar() },
+                                            onDispatchAction = viewModel::dispatchDirectAction,
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction,
+                                            onPermissionResult = viewModel::refreshCapabilities
+                                        )
+                                    }
+
+                                    HubSection.LOCATION -> {
+                                        val currentLoc by viewModel.currentLocation.collectAsStateWithLifecycle()
+                                        val savedLocs by viewModel.savedLocations.collectAsStateWithLifecycle()
+                                        LocationAndSystemHubScreen(
+                                            currentLocation = currentLoc,
+                                            savedLocations = savedLocs,
+                                            hasLocationPermission = resolvedPermissionManager.hasAnyLocationPermission(),
+                                            feedbackMessage = feedback,
+                                            pendingApproval = pendingApproval,
+                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onRefreshLocation = viewModel::refreshCurrentLocation,
+                                            onDeleteSavedLocation = viewModel::deleteSavedLocation,
+                                            onDispatchAction = viewModel::dispatchDirectAction,
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction,
+                                            onPermissionResult = viewModel::refreshCapabilities
+                                        )
+                                    }
+
+                                    HubSection.COMMUNICATION -> {
+                                        val callRules by viewModel.callRules.collectAsStateWithLifecycle()
+                                        val callLogs by viewModel.callScreeningLogs.collectAsStateWithLifecycle()
+                                        CommunicationAndRoleHubScreen(
+                                            settings = settingsUi.settings,
+                                            callRules = callRules,
+                                            callLogs = callLogs,
+                                            telephonyIntegration = telephonyIntegration,
+                                            assistantRoleManager = assistantRoleManager,
+                                            isCallScreeningRoleHeld = resolvedPermissionManager.isCallScreeningRoleHeld(),
+                                            isAssistantRoleHeld = resolvedPermissionManager.isAssistantRoleHeld(),
+                                            feedbackMessage = feedback,
+                                            pendingApproval = pendingApproval,
+                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onDispatchAction = viewModel::dispatchDirectAction,
+                                            onDeleteCallRule = viewModel::deleteCallRule,
+                                            onClearCallLogs = viewModel::clearCallScreeningLogs,
+                                            onUpdateCallScreeningPolicy = viewModel::updateCallScreeningPolicy,
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction,
+                                            onRolesChanged = viewModel::refreshCapabilities
+                                        )
+                                    }
+
+                                    HubSection.AUTOMATION -> {
+                                        val routines by viewModel.routines.collectAsStateWithLifecycle()
+                                        val executions by viewModel.routineExecutions.collectAsStateWithLifecycle()
+                                        AutomationHubScreen(
+                                            settings = settingsUi.settings,
+                                            routines = routines,
+                                            executions = executions,
+                                            hasPostNotificationsPermission = resolvedPermissionManager.hasPostNotificationsPermission(),
+                                            feedbackMessage = feedback,
+                                            pendingApproval = pendingApproval,
+                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onConfigureDailyBriefing = { enabled ->
+                                                viewModel.configureDailyBriefing(
+                                                    enabled = enabled,
+                                                    morningHour = settingsUi.settings.morningBriefingHour,
+                                                    eveningHour = settingsUi.settings.eveningSummaryHour
+                                                )
+                                            },
+                                            onAddScheduledReminder = { title, label, delayMin, rec ->
+                                                viewModel.addReminder(title, label, delayMin, rec)
+                                            },
+                                            onCreateRoutine = viewModel::dispatchDirectAction,
+                                            onToggleRoutine = viewModel::toggleRoutine,
+                                            onDeleteRoutine = viewModel::deleteRoutine,
+                                            onRunRoutine = viewModel::runRoutineNow,
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction,
+                                            onPermissionResult = viewModel::refreshCapabilities
+                                        )
+                                    }
+
+                                    HubSection.MEMORY_AUDIT -> {
+                                        val memories by viewModel.memories.collectAsStateWithLifecycle()
+                                        val history by viewModel.actionHistory.collectAsStateWithLifecycle()
+                                        MemoryAndAuditHubScreen(
+                                            settings = settingsUi.settings,
+                                            memories = memories,
+                                            actionHistory = history,
+                                            feedbackMessage = feedback,
+                                            pendingApproval = pendingApproval,
+                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onToggleMemoryEnabled = viewModel::setMemoryEnabled,
+                                            onSaveMemory = viewModel::saveMemoryManual,
+                                            onDeleteMemory = viewModel::deleteMemory,
+                                            onBuildExportJson = viewModel::buildPersonalDataExportJson,
+                                            onRequestClearAllData = {
+                                                viewModel.dispatchDirectAction(
+                                                    ActionRequest(
+                                                        actionId = ActionId.CLEAR_ALL_DATA,
+                                                        rationale = "Permanently delete local chat history, notifications, memories, and action audit logs."
+                                                    )
+                                                )
+                                            },
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         composable(SaarthiTab.SETTINGS.route) {
                             val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+                            val appFilters by viewModel.notificationAppFilters.collectAsStateWithLifecycle()
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
@@ -222,7 +466,13 @@ fun SaarthiApp(
                                 SettingsScreen(
                                     settings = settingsState.settings,
                                     modelState = settingsState.modelState,
+                                    hasCloudApiKey = settingsState.hasCloudApiKey,
+                                    notificationAppFilters = appFilters,
                                     onReloadModel = { viewModel.reloadModel() },
+                                    onOpenCapabilitiesHub = {
+                                        activeHubSection = HubSection.OVERVIEW
+                                        navigateToTab(SaarthiTab.HUB)
+                                    },
                                     onSaveProfile = viewModel::updateProfile,
                                     onProfilePhotoSelected = viewModel::setProfileImagePath,
                                     onRemoveProfilePhoto = viewModel::removeProfileImage,
@@ -233,6 +483,16 @@ fun SaarthiApp(
                                     onResetPersonalization = viewModel::resetPersonalization,
                                     onToggleLocalMemory = viewModel::setLocalMemoryOnly,
                                     onToggleAutoClearVoice = viewModel::setAutoClearVoiceAudio,
+                                    onToggleLocalOnlyMode = viewModel::setLocalOnlyMode,
+                                    onToggleCloudFallback = viewModel::setCloudFallback,
+                                    onToggleCloudSharePrivateContext = viewModel::setCloudSharePrivateContext,
+                                    onSaveCloudProviderConfig = viewModel::updateCloudProviderConfig,
+                                    onSaveCloudApiKey = viewModel::saveCloudApiKey,
+                                    onClearCloudApiKey = viewModel::clearCloudApiKey,
+                                    onToggleVoiceSpokenResponses = viewModel::setVoiceSpokenResponses,
+                                    onSelectVoiceLanguage = viewModel::setVoiceLanguageTag,
+                                    onToggleVoiceHistory = viewModel::setVoiceHistoryEnabled,
+                                    onUpdateNotificationAppFilter = viewModel::updateNotificationAppFilter,
                                     onToggleMicrophone = { enabled ->
                                         if (enabled) {
                                             val granted = ContextCompat.checkSelfPermission(
@@ -249,8 +509,7 @@ fun SaarthiApp(
                                         }
                                     },
                                     onToggleNotificationsDigest = viewModel::setNotificationsDigest,
-                                    onToggleCalendarReminders = viewModel::setCalendarAndReminders,
-                                    onToggleCloudFallback = viewModel::setCloudFallback
+                                    onToggleCalendarReminders = viewModel::setCalendarAndReminders
                                 )
                             }
                         }

@@ -44,6 +44,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -95,6 +97,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.actions.PendingApproval
+import com.example.data.ai.hybrid.InferenceSource
 import com.example.data.local.ChatMessageEntity
 import com.example.ui.ChatHeaderOrbState
 import com.example.ui.ChatThreadState
@@ -125,6 +129,11 @@ fun AssistantChatScreen(
     onClearConversation: () -> Unit,
     onVoiceMicRequested: () -> Unit,
     voiceNotice: String?,
+    pendingApproval: PendingApproval? = null,
+    onApproveAction: (String) -> Unit = {},
+    onDenyAction: (String) -> Unit = {},
+    onSpeakMessage: (String) -> Unit = {},
+    onStopSpeaking: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -156,7 +165,8 @@ fun AssistantChatScreen(
         ChatTopBar(
             headerOrbStateFlow = headerOrbStateFlow,
             onNavigateBack = onNavigateBack,
-            onOpenSettings = onOpenSettings
+            onOpenSettings = onOpenSettings,
+            onStopSpeaking = onStopSpeaking
         )
 
         // Isolated Message List + Orb — never recomposes on composer keystrokes
@@ -172,7 +182,8 @@ fun AssistantChatScreen(
                 onToggleOrb = onToggleOrb,
                 onCopyMessage = handleCopyText,
                 onEditMessage = onStartEditMessage,
-                onRegenerateResponse = onRegenerateResponse
+                onRegenerateResponse = onRegenerateResponse,
+                onSpeakMessage = onSpeakMessage
             )
 
             // Transient Copy Confirmation Pill
@@ -196,6 +207,23 @@ fun AssistantChatScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        // Inline Action Approval Card for sensitive actions proposed by the assistant
+        AnimatedVisibility(visible = pendingApproval != null) {
+            pendingApproval?.let { approval ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                ) {
+                    ActionApprovalGlassCard(
+                        approval = approval,
+                        onApprove = { onApproveAction(approval.approvalId) },
+                        onDeny = { onDenyAction(approval.approvalId) }
                     )
                 }
             }
@@ -275,7 +303,8 @@ fun AssistantChatScreen(
 private fun ChatTopBar(
     headerOrbStateFlow: StateFlow<ChatHeaderOrbState>,
     onNavigateBack: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onStopSpeaking: () -> Unit
 ) {
     val headerState by headerOrbStateFlow.collectAsStateWithLifecycle()
 
@@ -302,19 +331,35 @@ private fun ChatTopBar(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = stringResource(R.string.chat_subtitle_on_device),
+                text = headerState.activeEngineLabel.ifBlank {
+                    stringResource(R.string.chat_subtitle_on_device)
+                },
                 style = MonoSmallStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        GlassIconButton(
-            icon = Icons.Outlined.Tune,
-            contentDescription = stringResource(R.string.cd_assistant_settings),
-            onClick = onOpenSettings,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
-            modifier = Modifier.testTag("chat_settings_button")
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (headerState.isSpeaking) {
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Rounded.VolumeOff,
+                    contentDescription = "Stop speaking",
+                    onClick = onStopSpeaking,
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                    modifier = Modifier.testTag("chat_stop_speaking_button")
+                )
+            }
+            GlassIconButton(
+                icon = Icons.Outlined.Tune,
+                contentDescription = stringResource(R.string.cd_assistant_settings),
+                onClick = onOpenSettings,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
+                modifier = Modifier.testTag("chat_settings_button")
+            )
+        }
     }
 }
 
@@ -326,7 +371,8 @@ private fun ChatMessageListArea(
     onToggleOrb: () -> Unit,
     onCopyMessage: (String) -> Unit,
     onEditMessage: (ChatMessageEntity) -> Unit,
-    onRegenerateResponse: (Long) -> Unit
+    onRegenerateResponse: (Long) -> Unit,
+    onSpeakMessage: (String) -> Unit
 ) {
     val headerState by headerOrbStateFlow.collectAsStateWithLifecycle()
     val threadState by threadStateFlow.collectAsStateWithLifecycle()
@@ -458,7 +504,8 @@ private fun ChatMessageListArea(
                         assistantName = threadState.assistantDisplayName,
                         canRegenerate = !headerState.isGenerating,
                         onCopy = { onCopyMessage(message.body) },
-                        onRegenerate = { onRegenerateResponse(message.id) }
+                        onRegenerate = { onRegenerateResponse(message.id) },
+                        onSpeak = { onSpeakMessage(message.body) }
                     )
                 }
             }
@@ -471,7 +518,8 @@ private fun ChatMessageListArea(
                         assistantName = threadState.assistantDisplayName,
                         canRegenerate = false,
                         onCopy = { onCopyMessage(streamingMsg.body) },
-                        onRegenerate = {}
+                        onRegenerate = {},
+                        onSpeak = {}
                     )
                 }
             }
@@ -1039,9 +1087,11 @@ private fun AssistantMessageBubble(
     assistantName: String,
     canRegenerate: Boolean,
     onCopy: () -> Unit,
-    onRegenerate: () -> Unit
+    onRegenerate: () -> Unit,
+    onSpeak: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val source = remember(message.inferenceSource) { InferenceSource.fromKey(message.inferenceSource) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1061,20 +1111,49 @@ private fun AssistantMessageBubble(
                 contentPadding = 16.dp
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = assistantName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = assistantName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (source == InferenceSource.CLOUD) {
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = source.badgeLabel,
+                            style = MonoSmallStyle,
+                            color = if (source == InferenceSource.CLOUD) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1152,6 +1231,21 @@ private fun AssistantMessageBubble(
                         onCopy()
                     },
                     modifier = Modifier.testTag("menu_copy_assistant_${message.id}")
+                )
+                DropdownMenuItem(
+                    text = { Text("Read aloud") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onSpeak()
+                    },
+                    modifier = Modifier.testTag("menu_speak_assistant_${message.id}")
                 )
                 if (canRegenerate) {
                     DropdownMenuItem(

@@ -91,7 +91,9 @@ fun HomeDashboardScreen(
     onToggleReminder: (id: Long, completed: Boolean) -> Unit,
     onDeleteReminder: (id: Long) -> Unit,
     onMarkNotificationRead: (id: Long) -> Unit,
+    onToggleNotificationUnread: (id: Long, unread: Boolean) -> Unit = { _, _ -> },
     onMarkAllNotificationsRead: () -> Unit,
+    onClearAllNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showRemindersSheet by remember { mutableStateOf(false) }
@@ -527,7 +529,9 @@ fun HomeDashboardScreen(
             notifications = uiState.notifications,
             onDismiss = { showNotificationsSheet = false },
             onMarkRead = onMarkNotificationRead,
-            onMarkAllRead = onMarkAllNotificationsRead
+            onToggleUnread = onToggleNotificationUnread,
+            onMarkAllRead = onMarkAllNotificationsRead,
+            onClearAll = onClearAllNotifications
         )
     }
 }
@@ -746,8 +750,25 @@ private fun NotificationsBottomSheet(
     notifications: List<NotificationItemEntity>,
     onDismiss: () -> Unit,
     onMarkRead: (Long) -> Unit,
-    onMarkAllRead: () -> Unit
+    onToggleUnread: (Long, Boolean) -> Unit,
+    onMarkAllRead: () -> Unit,
+    onClearAll: () -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredNotifications = remember(notifications, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isBlank()) {
+            notifications
+        } else {
+            notifications.filter {
+                it.sender.lowercase().contains(q) ||
+                    it.title.lowercase().contains(q) ||
+                    it.summary.lowercase().contains(q) ||
+                    it.category.lowercase().contains(q)
+            }
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -759,7 +780,7 @@ private fun NotificationsBottomSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -771,45 +792,82 @@ private fun NotificationsBottomSheet(
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                if (notifications.any { it.isUnread }) {
-                    TextButton(
-                        onClick = onMarkAllRead,
-                        modifier = Modifier.testTag("mark_all_notifications_read")
-                    ) {
-                        Text(text = stringResource(R.string.sheet_mark_all_read))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (notifications.any { it.isUnread }) {
+                        TextButton(
+                            onClick = onMarkAllRead,
+                            modifier = Modifier.testTag("mark_all_notifications_read")
+                        ) {
+                            Text(text = stringResource(R.string.sheet_mark_all_read))
+                        }
                     }
-                } else {
-                    TextButton(onClick = onDismiss) {
-                        Text(text = stringResource(R.string.sheet_close))
+                    if (notifications.isNotEmpty()) {
+                        TextButton(
+                            onClick = onClearAll,
+                            modifier = Modifier.testTag("clear_all_notifications_button")
+                        ) {
+                            Text(text = "Clear all", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss) {
+                            Text(text = stringResource(R.string.sheet_close))
+                        }
                     }
                 }
             }
 
-            if (notifications.isEmpty()) {
+            if (notifications.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search sender, title, or category") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notifications_search_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                )
+            }
+
+            if (filteredNotifications.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.sheet_notifications_empty_desc),
+                    text = if (notifications.isEmpty()) {
+                        stringResource(R.string.sheet_notifications_empty_desc)
+                    } else {
+                        "No notifications match \"$searchQuery\"."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.height(250.dp),
+                    modifier = Modifier.height(270.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(notifications, key = { it.id }) { item ->
+                    items(filteredNotifications, key = { it.id }) { item ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
                                 1.dp,
-                                if (item.isUnread) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                when {
+                                    item.isImportant && item.isUnread -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                                    item.isUnread -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                                 }
                             ),
-                            modifier = Modifier.clickable { onMarkRead(item.id) }
+                            modifier = Modifier.clickable {
+                                if (item.isUnread) {
+                                    onMarkRead(item.id)
+                                } else {
+                                    onToggleUnread(item.id, true)
+                                }
+                            }
                         ) {
                             Column(
                                 modifier = Modifier
@@ -823,6 +881,7 @@ private fun NotificationsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
+                                        modifier = Modifier.weight(1f),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -837,11 +896,35 @@ private fun NotificationsBottomSheet(
                                         Text(
                                             text = "${item.sender} · ${item.title}",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Text(
                                         text = item.timeLabel,
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "[${item.category}]",
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (item.isImportant) {
+                                        Text(
+                                            text = "IMPORTANT",
+                                            style = MonoSmallStyle,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                    Text(
+                                        text = if (item.isUnread) "Tap to mark read" else "Tap to mark unread",
                                         style = MonoSmallStyle,
                                         color = MaterialTheme.colorScheme.outline
                                     )

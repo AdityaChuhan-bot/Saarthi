@@ -2,11 +2,14 @@ package com.example.data
 
 import com.example.data.local.ChatMessageDao
 import com.example.data.local.ChatMessageEntity
+import com.example.data.local.NotificationAppFilterDao
+import com.example.data.local.NotificationAppFilterEntity
 import com.example.data.local.NotificationDao
 import com.example.data.local.NotificationItemEntity
 import com.example.data.local.ReminderDao
 import com.example.data.local.ReminderEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,47 +17,37 @@ import java.util.Locale
 class SaarthiRepository(
     private val chatMessageDao: ChatMessageDao,
     private val reminderDao: ReminderDao,
-    private val notificationDao: NotificationDao
+    private val notificationDao: NotificationDao,
+    private val notificationAppFilterDao: NotificationAppFilterDao? = null
 ) {
     val messages: Flow<List<ChatMessageEntity>> = chatMessageDao.getAllMessages()
     val reminders: Flow<List<ReminderEntity>> = reminderDao.getAllReminders()
     val notifications: Flow<List<NotificationItemEntity>> = notificationDao.getAllNotifications()
+    val notificationAppFilters: Flow<List<NotificationAppFilterEntity>> =
+        notificationAppFilterDao?.observeFilters() ?: flowOf(emptyList())
 
-    /**
-     * Safely removes ONLY the exact legacy demonstration rows inserted by earlier template builds,
-     * preserving all genuine user-created reminders, notifications, and chat messages.
-     */
     suspend fun removeLegacyDemoDataOnce() {
-        reminderDao.deleteDemoReminder(
-            title = "Compose blur sync",
-            timeLabel = "2:30 PM"
-        )
-        reminderDao.deleteDemoReminder(
-            title = "Review Priya's benchmark notes",
-            timeLabel = "2:15 PM"
-        )
+        reminderDao.deleteDemoReminder(title = "Compose blur sync", timeLabel = "2:30 PM")
+        reminderDao.deleteDemoReminder(title = "Review Priya's benchmark notes", timeLabel = "2:15 PM")
 
-        notificationDao.deleteDemoNotification(
-            sender = "Priya",
-            title = "Compose blur benchmarks",
-            timeLabel = "9:18 AM"
-        )
-        notificationDao.deleteDemoNotification(
-            sender = "Calendar",
-            title = "Standup rescheduled",
-            timeLabel = "9:25 AM"
-        )
-        notificationDao.deleteDemoNotification(
-            sender = "Build CI",
-            title = "Main branch green",
-            timeLabel = "9:31 AM"
-        )
+        notificationDao.deleteDemoNotification(sender = "Priya", title = "Compose blur benchmarks", timeLabel = "9:18 AM")
+        notificationDao.deleteDemoNotification(sender = "Calendar", title = "Standup rescheduled", timeLabel = "9:25 AM")
+        notificationDao.deleteDemoNotification(sender = "Build CI", title = "Main branch green", timeLabel = "9:31 AM")
 
         chatMessageDao.deleteDemoMessagesByBody(LEGACY_DEMO_MESSAGE_BODIES)
     }
 
     suspend fun getAllMessagesSnapshot(): List<ChatMessageEntity> =
         chatMessageDao.getAllMessagesSnapshot()
+
+    suspend fun getAllRemindersSnapshot(): List<ReminderEntity> =
+        reminderDao.getAllRemindersSnapshot()
+
+    suspend fun getRecentNotificationsSnapshot(limit: Int = 50): List<NotificationItemEntity> =
+        notificationDao.getRecentSnapshot(limit)
+
+    suspend fun searchNotifications(query: String): List<NotificationItemEntity> =
+        notificationDao.searchNotifications(query.trim())
 
     suspend fun getMessageById(id: Long): ChatMessageEntity? =
         chatMessageDao.getById(id)
@@ -74,7 +67,8 @@ class SaarthiRepository(
         body: String,
         eventTitle: String? = null,
         eventSubtitle: String? = null,
-        eventStatus: String? = null
+        eventStatus: String? = null,
+        inferenceSource: String = "LOCAL"
     ): Long {
         return chatMessageDao.insert(
             ChatMessageEntity(
@@ -84,15 +78,12 @@ class SaarthiRepository(
                 createdAt = System.currentTimeMillis(),
                 eventTitle = eventTitle,
                 eventSubtitle = eventSubtitle,
-                eventStatus = eventStatus
+                eventStatus = eventStatus,
+                inferenceSource = inferenceSource
             )
         )
     }
 
-    /**
-     * Updates an existing user message in place (preserving ordering & timestamp) and removes
-     * subsequent messages so resending produces a clean, non-duplicated conversation turn.
-     */
     suspend fun updateUserMessageAndTruncateAfter(messageId: Long, newBody: String): Boolean {
         val existing = chatMessageDao.getById(messageId) ?: return false
         chatMessageDao.updateBody(messageId, newBody)
@@ -100,10 +91,6 @@ class SaarthiRepository(
         return true
     }
 
-    /**
-     * Removes an assistant message (and any messages after it) and returns the preceding
-     * user prompt so the response can be regenerated cleanly without duplicating the prompt.
-     */
     suspend fun prepareRegenerateAssistantMessage(assistantMessageId: Long): String? {
         val snapshot = chatMessageDao.getAllMessagesSnapshot()
         val targetIndex = snapshot.indexOfFirst { it.id == assistantMessageId && !it.isFromUser }
@@ -118,27 +105,29 @@ class SaarthiRepository(
         return precedingUser.body
     }
 
-    suspend fun invitePriyaForEvent(messageId: Long) {
-        chatMessageDao.updateEventStatus(messageId, "Invited")
-    }
-
-    /**
-     * Clears the conversation completely, resulting in a genuinely empty chat history.
-     */
     suspend fun clearConversation() {
         chatMessageDao.clearAll()
     }
 
-    suspend fun addReminder(title: String, timeLabel: String) {
+    suspend fun addReminder(
+        title: String,
+        timeLabel: String,
+        triggerAtMillis: Long = 0L,
+        recurrenceRule: String = "NONE",
+        locationLabel: String = ""
+    ): Long {
         val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty()) return
+        if (cleanTitle.isEmpty()) return 0L
         val cleanTime = timeLabel.trim().ifEmpty { "Today" }
-        reminderDao.insert(
+        return reminderDao.insert(
             ReminderEntity(
                 title = cleanTitle,
                 timeLabel = cleanTime,
                 isCompleted = false,
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                triggerAtMillis = triggerAtMillis,
+                recurrenceRule = recurrenceRule,
+                locationLabel = locationLabel
             )
         )
     }
@@ -155,8 +144,24 @@ class SaarthiRepository(
         notificationDao.markRead(id)
     }
 
+    suspend fun toggleNotificationUnread(id: Long, unread: Boolean) {
+        notificationDao.setUnread(id, unread)
+    }
+
     suspend fun markAllNotificationsRead() {
         notificationDao.markAllRead()
+    }
+
+    suspend fun deleteNotification(id: Long) {
+        notificationDao.deleteById(id)
+    }
+
+    suspend fun clearAllNotifications() {
+        notificationDao.clearAll()
+    }
+
+    suspend fun setNotificationAppFilter(filter: NotificationAppFilterEntity) {
+        notificationAppFilterDao?.upsert(filter)
     }
 
     fun currentTimeLabel(): String {

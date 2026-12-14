@@ -31,15 +31,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ContactPage
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,10 +72,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ai.ModelLoadState
+import com.example.data.local.NotificationAppFilterEntity
+import com.example.data.preferences.CloudProviderType
 import com.example.data.preferences.ResponseStyle
 import com.example.data.preferences.SaarthiSettingsState
 import com.example.data.profile.ProfileLocalHelper
@@ -105,6 +111,18 @@ fun SettingsScreen(
     onToggleNotificationsDigest: (Boolean) -> Unit,
     onToggleCalendarReminders: (Boolean) -> Unit,
     onToggleCloudFallback: (Boolean) -> Unit,
+    hasCloudApiKey: Boolean = false,
+    notificationAppFilters: List<NotificationAppFilterEntity> = emptyList(),
+    onOpenCapabilitiesHub: () -> Unit = {},
+    onToggleLocalOnlyMode: (Boolean) -> Unit = {},
+    onToggleCloudSharePrivateContext: (Boolean) -> Unit = {},
+    onSaveCloudProviderConfig: (CloudProviderType, String, String) -> Unit = { _, _, _ -> },
+    onSaveCloudApiKey: (String) -> Unit = {},
+    onClearCloudApiKey: () -> Unit = {},
+    onToggleVoiceSpokenResponses: (Boolean) -> Unit = {},
+    onSelectVoiceLanguage: (String) -> Unit = {},
+    onToggleVoiceHistory: (Boolean) -> Unit = {},
+    onUpdateNotificationAppFilter: (NotificationAppFilterEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -122,9 +140,28 @@ fun SettingsScreen(
     var assistantNameInput by remember(settings.personalization.assistantDisplayName) {
         mutableStateOf(settings.personalization.assistantDisplayName)
     }
+    var cloudProviderSelection by remember(settings.cloudProviderType) {
+        mutableStateOf(settings.cloudProviderType)
+    }
+    var cloudEndpointInput by remember(settings.cloudProviderEndpoint) {
+        mutableStateOf(settings.cloudProviderEndpoint)
+    }
+    var cloudModelInput by remember(settings.cloudModelName) {
+        mutableStateOf(settings.cloudModelName)
+    }
+    var cloudApiKeyInput by remember { mutableStateOf("") }
+    var cloudSavedFeedback by remember { mutableStateOf(false) }
+
     var profileSavedFeedback by remember { mutableStateOf(false) }
     var showContactConsentDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(cloudSavedFeedback) {
+        if (cloudSavedFeedback) {
+            kotlinx.coroutines.delay(2000L)
+            cloudSavedFeedback = false
+        }
+    }
 
     LaunchedEffect(profileSavedFeedback) {
         if (profileSavedFeedback) {
@@ -569,27 +606,108 @@ fun SettingsScreen(
                 onCheckedChange = onToggleNotificationsDigest,
                 testTag = "toggle_notifications_digest"
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Button(
-                onClick = {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier.testTag("open_notification_access_settings")
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Open Android notification access")
+                Button(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.testTag("open_notification_access_settings")
+                ) {
+                    Text("Notification access")
+                }
+
+                GlassActionPill(
+                    label = "Capabilities & Permissions Hub",
+                    icon = Icons.Outlined.Widgets,
+                    onClick = onOpenCapabilitiesHub,
+                    modifier = Modifier.testTag("open_capabilities_hub_button")
+                )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Calendar integration: not implemented yet",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("calendar_integration_status")
+
+            if (notificationAppFilters.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Per-app notification capture filters",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                notificationAppFilters.take(8).forEach { filter ->
+                    SettingsToggleRow(
+                        title = filter.appLabel.ifBlank { filter.packageName },
+                        description = if (filter.markImportant) "Marked as important app" else "Standard notification capture",
+                        checked = filter.captureEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateNotificationAppFilter(filter.copy(captureEnabled = enabled))
+                        },
+                        testTag = "notif_filter_${filter.packageName}"
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+        }
+
+        // Voice Experience Section
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_voice_card"),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = 24.dp
+        ) {
+            SectionHeader(
+                icon = Icons.Outlined.RecordVoiceOver,
+                title = "Voice experience"
             )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            SettingsToggleRow(
+                title = "Spoken responses (local TTS)",
+                description = "Read assistant replies aloud using Android Text-to-Speech. Interrupt anytime from chat.",
+                checked = settings.voiceSpokenResponses,
+                onCheckedChange = onToggleVoiceSpokenResponses,
+                testTag = "toggle_voice_spoken_responses"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SettingsToggleRow(
+                title = "Save voice transcripts in chat",
+                description = "Keep spoken prompts in local conversation history.",
+                checked = settings.voiceHistoryEnabled,
+                onCheckedChange = onToggleVoiceHistory,
+                testTag = "toggle_voice_history"
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Speech & voice language",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val languages = listOf("" to "System", "en-US" to "en-US", "en-IN" to "en-IN", "hi-IN" to "hi-IN")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                languages.forEach { (tag, label) ->
+                    ResponseStylePill(
+                        label = label,
+                        selected = settings.voiceLanguageTag == tag,
+                        onClick = { onSelectVoiceLanguage(tag) },
+                        modifier = Modifier
+                            .widthIn(min = 72.dp)
+                            .testTag("voice_lang_${tag.ifBlank { "system" }}")
+                    )
+                }
+            }
         }
 
         // Model Glass Section wired to LlmManager ModelLoadState
@@ -700,12 +818,197 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Text(
-                text = stringResource(R.string.settings_cloud_fallback_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("cloud_fallback_status")
+            SettingsToggleRow(
+                title = "Local-only mode",
+                description = "Keep 100% of inference on-device with Gemma 3n. Disables all cloud AI requests.",
+                checked = settings.localOnlyMode,
+                onCheckedChange = onToggleLocalOnlyMode,
+                testTag = "toggle_local_only_mode"
             )
+        }
+
+        // Optional Hybrid Cloud AI Section (Disabled by default; Keystore AES-256-GCM key storage)
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_cloud_ai_card"),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = 24.dp
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionHeader(
+                    icon = Icons.Outlined.Cloud,
+                    title = "Optional Cloud AI"
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasCloudApiKey) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
+                        }
+                    )
+                ) {
+                    Text(
+                        text = if (hasCloudApiKey) "Keystore encrypted" else "No API key",
+                        style = MonoSmallStyle,
+                        color = if (hasCloudApiKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SettingsToggleRow(
+                title = "Enable optional cloud AI escalation",
+                description = if (settings.localOnlyMode) {
+                    "Turn off Local-only mode above to enable cloud fallback."
+                } else {
+                    "Used only for explicit cloud prompts, long documents, or if Gemma 3n is unavailable. Automatically falls back to local Gemma on error."
+                },
+                checked = settings.cloudFallback && !settings.localOnlyMode,
+                onCheckedChange = { enabled ->
+                    if (!settings.localOnlyMode) onToggleCloudFallback(enabled)
+                },
+                testTag = "toggle_cloud_fallback"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SettingsToggleRow(
+                title = "Allow sharing private context with cloud",
+                description = "Off by default. When off, prompts referencing notifications, contacts, calendar, or location always stay on-device.",
+                checked = settings.cloudSharePrivateContext,
+                onCheckedChange = onToggleCloudSharePrivateContext,
+                testTag = "toggle_cloud_share_private_context"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ResponseStylePill(
+                    label = "OpenAI-Compat",
+                    selected = cloudProviderSelection == CloudProviderType.OPENAI_COMPATIBLE,
+                    onClick = {
+                        cloudProviderSelection = CloudProviderType.OPENAI_COMPATIBLE
+                        if (cloudEndpointInput.contains("generativelanguage.googleapis.com") || cloudEndpointInput.isBlank()) {
+                            cloudEndpointInput = CloudProviderType.OPENAI_COMPATIBLE.defaultEndpoint
+                            cloudModelInput = CloudProviderType.OPENAI_COMPATIBLE.defaultModel
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("cloud_provider_openai")
+                )
+                ResponseStylePill(
+                    label = "Gemini REST",
+                    selected = cloudProviderSelection == CloudProviderType.GEMINI_REST,
+                    onClick = {
+                        cloudProviderSelection = CloudProviderType.GEMINI_REST
+                        if (cloudEndpointInput.contains("api.openai.com") || cloudEndpointInput.isBlank()) {
+                            cloudEndpointInput = CloudProviderType.GEMINI_REST.defaultEndpoint
+                            cloudModelInput = CloudProviderType.GEMINI_REST.defaultModel
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("cloud_provider_gemini")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SettingsInputField(
+                value = cloudEndpointInput,
+                onValueChange = { cloudEndpointInput = it },
+                label = "HTTPS endpoint URL",
+                placeholder = "https://api.openai.com/v1/chat/completions",
+                modifier = Modifier.testTag("cloud_endpoint_input")
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SettingsInputField(
+                value = cloudModelInput,
+                onValueChange = { cloudModelInput = it },
+                label = "Cloud model ID",
+                placeholder = "gpt-4o-mini or gemini-2.5-flash",
+                modifier = Modifier.testTag("cloud_model_input")
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = cloudApiKeyInput,
+                onValueChange = { cloudApiKeyInput = it },
+                label = {
+                    Text(
+                        if (hasCloudApiKey) "Replace API key (stored in Keystore)" else "Provider API key",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                },
+                placeholder = { Text("Paste key (never logged or hardcoded)", style = MaterialTheme.typography.bodySmall) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(16.dp),
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.30f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cloud_api_key_input")
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        onSaveCloudProviderConfig(cloudProviderSelection, cloudEndpointInput, cloudModelInput)
+                        if (cloudApiKeyInput.isNotBlank()) {
+                            onSaveCloudApiKey(cloudApiKeyInput)
+                            cloudApiKeyInput = ""
+                        }
+                        cloudSavedFeedback = true
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.testTag("cloud_save_config_button")
+                ) {
+                    Text(
+                        text = if (cloudSavedFeedback) "Saved" else "Save cloud config",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                if (hasCloudApiKey) {
+                    GlassActionPill(
+                        label = "Remove key",
+                        onClick = {
+                            cloudApiKeyInput = ""
+                            onClearCloudApiKey()
+                        },
+                        modifier = Modifier.testTag("cloud_clear_key_button")
+                    )
+                }
+            }
         }
 
         // About Glass Section

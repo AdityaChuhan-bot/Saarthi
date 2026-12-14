@@ -236,6 +236,7 @@ class SaarthiLogicUnitTest {
         private val items = MutableStateFlow<List<ReminderEntity>>(emptyList())
 
         override fun getAllReminders(): Flow<List<ReminderEntity>> = items
+        override suspend fun getAllRemindersSnapshot(): List<ReminderEntity> = items.value
         override suspend fun getCount(): Int = items.value.size
 
         override suspend fun insert(reminder: ReminderEntity): Long {
@@ -259,6 +260,10 @@ class SaarthiLogicUnitTest {
         override suspend fun deleteDemoReminder(title: String, timeLabel: String) {
             items.value = items.value.filterNot { it.title == title && it.timeLabel == timeLabel }
         }
+
+        override suspend fun clearAll() {
+            items.value = emptyList()
+        }
     }
 
     private class InMemoryNotificationDao : NotificationDao {
@@ -266,15 +271,35 @@ class SaarthiLogicUnitTest {
         private val items = MutableStateFlow<List<NotificationItemEntity>>(emptyList())
 
         override fun getAllNotifications(): Flow<List<NotificationItemEntity>> = items
+        override suspend fun getRecentSnapshot(limit: Int): List<NotificationItemEntity> =
+            items.value.sortedByDescending { it.createdAt }.take(limit)
+
+        override suspend fun searchNotifications(query: String): List<NotificationItemEntity> {
+            val q = query.lowercase()
+            return items.value.filter {
+                it.title.lowercase().contains(q) ||
+                    it.summary.lowercase().contains(q) ||
+                    it.sender.lowercase().contains(q)
+            }
+        }
+
+        override suspend fun countRecentByHash(hash: String, sinceMillis: Long): Int =
+            items.value.count { it.contentHash == hash && it.createdAt >= sinceMillis }
+
         override suspend fun getCount(): Int = items.value.size
 
+        override suspend fun insert(item: NotificationItemEntity): Long {
+            val id = if (item.id == 0L) nextId++ else item.id
+            items.value = items.value.filterNot { it.id == id } + item.copy(id = id)
+            return id
+        }
+
         override suspend fun insertAll(items: List<NotificationItemEntity>) {
-            val current = this.items.value.toMutableList()
-            items.forEach { item ->
-                val id = if (item.id == 0L) nextId++ else item.id
-                current.add(item.copy(id = id))
-            }
-            this.items.value = current
+            items.forEach { insert(it) }
+        }
+
+        override suspend fun setUnread(id: Long, unread: Boolean) {
+            items.value = items.value.map { if (it.id == id) it.copy(isUnread = unread) else it }
         }
 
         override suspend fun markRead(id: Long) {
@@ -283,6 +308,18 @@ class SaarthiLogicUnitTest {
 
         override suspend fun markAllRead() {
             items.value = items.value.map { it.copy(isUnread = false) }
+        }
+
+        override suspend fun deleteOlderThan(cutoffMillis: Long) {
+            items.value = items.value.filterNot { it.createdAt < cutoffMillis }
+        }
+
+        override suspend fun deleteById(id: Long) {
+            items.value = items.value.filterNot { it.id == id }
+        }
+
+        override suspend fun clearAll() {
+            items.value = emptyList()
         }
 
         override suspend fun deleteDemoNotification(sender: String, title: String, timeLabel: String) {
