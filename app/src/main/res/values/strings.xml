@@ -3,7 +3,7 @@
 
     <!-- Brand & Navigation -->
     <string name="brand_name">Saarthi</string>
-    <string name="brand_model_badge">Nano</string>
+    <string name="brand_model_badge">Gemma 3n</string>
     <string name="nav_home">Home</string>
     <string name="nav_assistant">Assistant</string>
     <string name="nav_settings">Settings</string>
@@ -85,7 +85,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Control your profile, personalization, privacy, and local AI engine.</string>
-    <string name="settings_badge_encrypted">Local encrypted</string>
+    <string name="settings_badge_encrypted">Local storage</string>
 
     <!-- Settings: Profile Section -->
     <string name="settings_section_profile">Profile</string>
@@ -125,7 +125,7 @@
     <!-- Settings: Privacy, Permissions, Model, About -->
     <string name="settings_section_privacy">Privacy</string>
     <string name="settings_local_memory_title">Local memory only</string>
-    <string name="settings_local_memory_desc">Keep conversation history encrypted on this phone.</string>
+    <string name="settings_local_memory_desc">Keep conversation history on this phone. Database encryption is not currently enabled.</string>
     <string name="settings_auto_clear_title">Auto-clear voice audio</string>
     <string name="settings_auto_clear_desc">Purge raw clips after 24 hours.</string>
     <string name="settings_section_permissions">Permissions</string>
@@ -143,7 +143,7 @@
     <string name="settings_model_status_not_loaded">Not loaded</string>
     <string name="settings_model_status_error">Error</string>
     <string name="settings_cloud_fallback_title">Cloud fallback</string>
-    <string name="settings_cloud_fallback_desc">Use encrypted cloud for long-context tasks.</string>
+    <string name="settings_cloud_fallback_desc">Cloud inference is not configured yet. Local Gemma 3n remains the active engine.</string>
     <string name="settings_section_about">About</string>
     <string name="settings_about_version_label">Version</string>
     <string name="settings_about_version_value">2.4.0 (Compose)</string>
