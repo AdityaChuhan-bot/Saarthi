@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
             SaarthiViewModel.Factory(
                 repository = repository,
                 settingsRepository = settingsRepository,
-                llmManager = llmManager
+                llmEngine = llmManager
             )
         )[SaarthiViewModel::class.java]
 

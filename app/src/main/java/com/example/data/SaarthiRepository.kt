@@ -20,95 +20,47 @@ class SaarthiRepository(
     val reminders: Flow<List<ReminderEntity>> = reminderDao.getAllReminders()
     val notifications: Flow<List<NotificationItemEntity>> = notificationDao.getAllNotifications()
 
-    suspend fun ensureSeeded() {
-        val baseTime = System.currentTimeMillis() - 600_000L
-
-        if (reminderDao.getCount() == 0) {
-            reminderDao.insertAll(
-                listOf(
-                    ReminderEntity(
-                        title = "Compose blur sync",
-                        timeLabel = "2:30 PM",
-                        isCompleted = false,
-                        createdAt = baseTime + 1_000L
-                    ),
-                    ReminderEntity(
-                        title = "Review Priya's benchmark notes",
-                        timeLabel = "2:15 PM",
-                        isCompleted = false,
-                        createdAt = baseTime + 2_000L
-                    )
-                )
-            )
-        }
-
-        if (notificationDao.getCount() == 0) {
-            notificationDao.insertAll(
-                listOf(
-                    NotificationItemEntity(
-                        sender = "Priya",
-                        title = "Compose blur benchmarks",
-                        summary = "Shared updated RenderEffect frame timing results for dark glass surfaces.",
-                        timeLabel = "9:18 AM",
-                        isUnread = true,
-                        createdAt = baseTime + 3_000L
-                    ),
-                    NotificationItemEntity(
-                        sender = "Calendar",
-                        title = "Standup rescheduled",
-                        summary = "Your 10:00 AM daily standup moved to 10:30 AM.",
-                        timeLabel = "9:25 AM",
-                        isUnread = true,
-                        createdAt = baseTime + 2_000L
-                    ),
-                    NotificationItemEntity(
-                        sender = "Build CI",
-                        title = "Main branch green",
-                        summary = "All Compose UI and Robolectric checks passed on main.",
-                        timeLabel = "9:31 AM",
-                        isUnread = true,
-                        createdAt = baseTime + 1_000L
-                    )
-                )
-            )
-        }
-
-        if (chatMessageDao.getCount() == 0) {
-            seedDefaultConversation(baseTime)
-        }
-    }
-
-    private suspend fun seedDefaultConversation(baseTime: Long) {
-        chatMessageDao.insertAll(
-            listOf(
-                ChatMessageEntity(
-                    isFromUser = true,
-                    body = "Catch me up on my morning notifications and check if I have time for a sync with Priya.",
-                    timestampLabel = "9:39 AM",
-                    createdAt = baseTime + 10_000L
-                ),
-                ChatMessageEntity(
-                    isFromUser = false,
-                    body = "You have 3 priority updates: Priya sent the Compose blur benchmarks, your 10:00 AM standup moved to 10:30 AM, and Build CI passed on main.",
-                    timestampLabel = "9:40 AM",
-                    createdAt = baseTime + 20_000L,
-                    eventTitle = "Compose blur sync",
-                    eventSubtitle = "Today · 2:30 PM – 3:00 PM",
-                    eventStatus = "Open",
-                    hasActionPills = true
-                ),
-                ChatMessageEntity(
-                    isFromUser = true,
-                    body = "Set a reminder for 2:15 PM to review her notes beforehand.",
-                    timestampLabel = "9:41 AM",
-                    createdAt = baseTime + 30_000L
-                )
-            )
+    /**
+     * Safely removes ONLY the exact legacy demonstration rows inserted by earlier template builds,
+     * preserving all genuine user-created reminders, notifications, and chat messages.
+     */
+    suspend fun removeLegacyDemoDataOnce() {
+        reminderDao.deleteDemoReminder(
+            title = "Compose blur sync",
+            timeLabel = "2:30 PM"
         )
+        reminderDao.deleteDemoReminder(
+            title = "Review Priya's benchmark notes",
+            timeLabel = "2:15 PM"
+        )
+
+        notificationDao.deleteDemoNotification(
+            sender = "Priya",
+            title = "Compose blur benchmarks",
+            timeLabel = "9:18 AM"
+        )
+        notificationDao.deleteDemoNotification(
+            sender = "Calendar",
+            title = "Standup rescheduled",
+            timeLabel = "9:25 AM"
+        )
+        notificationDao.deleteDemoNotification(
+            sender = "Build CI",
+            title = "Main branch green",
+            timeLabel = "9:31 AM"
+        )
+
+        chatMessageDao.deleteDemoMessagesByBody(LEGACY_DEMO_MESSAGE_BODIES)
     }
 
-    suspend fun insertUserMessage(prompt: String) {
-        chatMessageDao.insert(
+    suspend fun getAllMessagesSnapshot(): List<ChatMessageEntity> =
+        chatMessageDao.getAllMessagesSnapshot()
+
+    suspend fun getMessageById(id: Long): ChatMessageEntity? =
+        chatMessageDao.getById(id)
+
+    suspend fun insertUserMessage(prompt: String): Long {
+        return chatMessageDao.insert(
             ChatMessageEntity(
                 isFromUser = true,
                 body = prompt,
@@ -123,8 +75,8 @@ class SaarthiRepository(
         eventTitle: String? = null,
         eventSubtitle: String? = null,
         eventStatus: String? = null
-    ) {
-        chatMessageDao.insert(
+    ): Long {
+        return chatMessageDao.insert(
             ChatMessageEntity(
                 isFromUser = false,
                 body = body,
@@ -137,13 +89,44 @@ class SaarthiRepository(
         )
     }
 
+    /**
+     * Updates an existing user message in place (preserving ordering & timestamp) and removes
+     * subsequent messages so resending produces a clean, non-duplicated conversation turn.
+     */
+    suspend fun updateUserMessageAndTruncateAfter(messageId: Long, newBody: String): Boolean {
+        val existing = chatMessageDao.getById(messageId) ?: return false
+        chatMessageDao.updateBody(messageId, newBody)
+        chatMessageDao.deleteMessagesAfter(existing.createdAt, existing.id)
+        return true
+    }
+
+    /**
+     * Removes an assistant message (and any messages after it) and returns the preceding
+     * user prompt so the response can be regenerated cleanly without duplicating the prompt.
+     */
+    suspend fun prepareRegenerateAssistantMessage(assistantMessageId: Long): String? {
+        val snapshot = chatMessageDao.getAllMessagesSnapshot()
+        val targetIndex = snapshot.indexOfFirst { it.id == assistantMessageId && !it.isFromUser }
+        if (targetIndex < 0) return null
+
+        val precedingUser = snapshot
+            .subList(0, targetIndex)
+            .lastOrNull { it.isFromUser }
+            ?: return null
+
+        chatMessageDao.deleteMessagesAfter(precedingUser.createdAt, precedingUser.id)
+        return precedingUser.body
+    }
+
     suspend fun invitePriyaForEvent(messageId: Long) {
         chatMessageDao.updateEventStatus(messageId, "Invited")
     }
 
-    suspend fun resetConversation() {
+    /**
+     * Clears the conversation completely, resulting in a genuinely empty chat history.
+     */
+    suspend fun clearConversation() {
         chatMessageDao.clearAll()
-        seedDefaultConversation(System.currentTimeMillis() - 600_000L)
     }
 
     suspend fun addReminder(title: String, timeLabel: String) {
@@ -179,5 +162,13 @@ class SaarthiRepository(
     fun currentTimeLabel(): String {
         val formatter = SimpleDateFormat("h:mm a", Locale.getDefault())
         return formatter.format(Date())
+    }
+
+    companion object {
+        private val LEGACY_DEMO_MESSAGE_BODIES = listOf(
+            "Catch me up on my morning notifications and check if I have time for a sync with Priya.",
+            "You have 3 priority updates: Priya sent the Compose blur benchmarks, your 10:00 AM standup moved to 10:30 AM, and Build CI passed on main.",
+            "Set a reminder for 2:15 PM to review her notes beforehand."
+        )
     }
 }

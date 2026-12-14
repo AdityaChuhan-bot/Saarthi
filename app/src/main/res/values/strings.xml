@@ -11,30 +11,35 @@
     <string name="cd_back_home">Back to home</string>
     <string name="cd_assistant_settings">Assistant settings</string>
 
-    <!-- Home Dashboard -->
-    <string name="greeting_morning">Good morning, Aarav</string>
-    <string name="greeting_afternoon">Good afternoon, Aarav</string>
-    <string name="greeting_evening">Good evening, Aarav</string>
-    <string name="hero_ask_title">Ask Saarthi</string>
+    <!-- Home Dashboard Dynamic Greetings -->
+    <string name="greeting_morning_named">Good morning, %1$s</string>
+    <string name="greeting_afternoon_named">Good afternoon, %1$s</string>
+    <string name="greeting_evening_named">Good evening, %1$s</string>
+    <string name="greeting_morning_neutral">Good morning.</string>
+    <string name="greeting_afternoon_neutral">Good afternoon.</string>
+    <string name="greeting_evening_neutral">Good evening.</string>
+
+    <!-- Home Dashboard Content -->
+    <string name="hero_ask_title">Ask %1$s</string>
     <string name="hero_ask_subtitle">On-device voice &amp; text ready</string>
     <string name="cd_start_voice_command">Start voice command</string>
-    <string name="quick_prompt_summarize">Summarize morning</string>
-    <string name="quick_prompt_summarize_full">Summarize my morning notifications and check my afternoon schedule.</string>
+    <string name="quick_prompt_summarize">Summarize day</string>
+    <string name="quick_prompt_summarize_full">Help me organize my priorities for today.</string>
     <string name="quick_prompt_focus">Set 20m focus</string>
-    <string name="quick_prompt_focus_full">Set a 20-minute focus session and hold non-urgent notifications.</string>
+    <string name="quick_prompt_focus_full">Help me plan a focused 20-minute work session.</string>
     <string name="widget_reminders_title">Reminders</string>
     <string name="widget_reminders_due_count">%1$d due</string>
     <string name="widget_reminders_all_clear">All clear</string>
-    <string name="widget_reminders_empty">No upcoming reminders</string>
+    <string name="widget_reminders_empty">No reminders yet</string>
     <string name="widget_notifications_title">Notifications</string>
     <string name="widget_notifications_new_count">%1$d new</string>
     <string name="widget_notifications_all_read">Caught up</string>
-    <string name="widget_notifications_empty">All notifications reviewed</string>
+    <string name="widget_notifications_empty">No notifications yet</string>
     <string name="recent_context_title">Recent context</string>
     <string name="recent_context_open_chat">Open chat</string>
-    <string name="recent_context_card_title">Morning briefing</string>
-    <string name="recent_context_default_body">Priya shared updated RenderEffect benchmarks. Your afternoon calendar is clear after 3:00 PM.</string>
-    <string name="recent_context_default_time">9:34 AM</string>
+    <string name="recent_context_card_title">Latest response</string>
+    <string name="recent_context_empty_title">No recent conversation</string>
+    <string name="recent_context_empty_body">Start a chat with %1$s to see your latest on-device context here.</string>
 
     <!-- Reminders & Notifications Sheets -->
     <string name="sheet_reminders_title">Reminders</string>
@@ -44,33 +49,80 @@
     <string name="sheet_close">Done</string>
     <string name="sheet_notifications_title">Notifications Digest</string>
     <string name="sheet_mark_all_read">Mark all read</string>
-    <string name="sheet_ask_saarthi_digest">Summarize in chat</string>
+    <string name="sheet_notifications_empty_desc">Notifications you review or receive will appear here.</string>
+    <string name="sheet_reminders_empty_desc">Add a reminder above to keep track of upcoming tasks locally.</string>
 
     <!-- Assistant Chat -->
-    <string name="chat_subtitle_on_device">Gemini Nano · On-device</string>
+    <string name="chat_subtitle_on_device">Gemma 3n · On-device</string>
     <string name="chat_orb_listening">Listening · Tap to switch</string>
-    <string name="chat_orb_thinking">Thinking · Summarizing context</string>
+    <string name="chat_orb_thinking">Thinking · Ready for prompt</string>
     <string name="chat_orb_loading_model">Thinking · Loading Gemma 3n…</string>
     <string name="chat_orb_generating">Thinking · Generating response</string>
     <string name="cd_toggle_orb">Toggle listening or thinking state</string>
-    <string name="chat_input_placeholder">Ask Saarthi anything…</string>
-    <string name="cd_attach_context">Attach context</string>
+    <string name="chat_input_placeholder">Ask %1$s anything…</string>
+    <string name="cd_attach_context">Chat actions</string>
     <string name="cd_voice_input">Voice input</string>
     <string name="cd_send_message">Send message</string>
-    <string name="chat_action_invite_priya">Invite Priya</string>
-    <string name="chat_action_read_benchmark">Read benchmark note</string>
-    <string name="chat_event_status_open">Open</string>
-    <string name="chat_event_status_invited">Invited</string>
-    <string name="chat_context_chip_digest">Attach morning digest</string>
-    <string name="chat_context_chip_reminders">Attach due reminders</string>
-    <string name="chat_context_chip_reset">Reset thread</string>
+    <string name="cd_stop_generation">Stop generation</string>
+    <string name="cd_cancel_edit">Cancel editing</string>
+    <string name="chat_editing_indicator">Editing message</string>
+    <string name="chat_action_copy">Copy</string>
+    <string name="chat_action_edit">Edit</string>
+    <string name="chat_action_regenerate">Regenerate</string>
+    <string name="chat_copied_confirmation">Copied to clipboard</string>
+    <string name="chat_context_chip_clear">Clear conversation</string>
+    <string name="chat_context_chip_stop">Stop generation</string>
+    <string name="chat_clear_dialog_title">Clear conversation?</string>
+    <string name="chat_clear_dialog_body">This will permanently remove all messages in this local conversation.</string>
+    <string name="chat_clear_confirm">Clear</string>
+    <string name="chat_cancel">Cancel</string>
+    <string name="chat_empty_title">Start a conversation with %1$s</string>
+    <string name="chat_empty_subtitle">Everything runs privately on this device. Long-press any message to copy, edit, or regenerate.</string>
     <string name="chat_voice_permission_notice">Microphone access is off. Type your prompt or grant permission in Settings.</string>
-    <string name="chat_voice_listening_hint">Listening… speak now or tap send</string>
+    <string name="chat_voice_listening_hint">Listening… speak now or type your prompt</string>
+    <string name="chat_scroll_to_bottom">Jump to latest</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Control privacy, device permissions, and your local AI engine.</string>
+    <string name="settings_subtitle">Control your profile, personalization, privacy, and local AI engine.</string>
     <string name="settings_badge_encrypted">Local encrypted</string>
+
+    <!-- Settings: Profile Section -->
+    <string name="settings_section_profile">Profile</string>
+    <string name="settings_profile_preferred_name_label">Preferred name</string>
+    <string name="settings_profile_preferred_name_hint">How should greetings address you?</string>
+    <string name="settings_profile_full_name_label">Full name (optional)</string>
+    <string name="settings_profile_full_name_hint">Your full name</string>
+    <string name="settings_profile_address_label">Preferred form of address (optional)</string>
+    <string name="settings_profile_address_hint">e.g. Dr., Ms., Mr.</string>
+    <string name="settings_profile_save">Save profile</string>
+    <string name="settings_profile_saved">Profile saved</string>
+    <string name="settings_profile_pick_photo">Choose photo</string>
+    <string name="settings_profile_remove_photo">Remove photo</string>
+    <string name="settings_profile_suggest_contact">Suggest from contact</string>
+    <string name="settings_profile_reset">Reset personalization</string>
+    <string name="settings_contact_consent_title">Choose your contact card</string>
+    <string name="settings_contact_consent_body">Android does not provide a reliable way to identify the device owner automatically. With your consent, you can select your own contact card from the system picker to pre-fill your name. No other contacts are read, and you can edit the result before saving.</string>
+    <string name="settings_contact_consent_continue">Choose contact</string>
+    <string name="settings_reset_dialog_title">Reset personalization?</string>
+    <string name="settings_reset_dialog_body">This clears your saved name, profile photo, assistant name, and response style preferences. Your chat history and reminders will not be deleted.</string>
+    <string name="settings_reset_confirm">Reset</string>
+    <string name="cd_profile_avatar">Profile photo</string>
+
+    <!-- Settings: Personalization Section -->
+    <string name="settings_section_personalization">Personalization</string>
+    <string name="settings_assistant_name_label">Assistant display name</string>
+    <string name="settings_assistant_name_hint">Saarthi</string>
+    <string name="settings_response_style_label">Response style</string>
+    <string name="settings_style_concise">Concise</string>
+    <string name="settings_style_balanced">Balanced</string>
+    <string name="settings_style_detailed">Detailed</string>
+    <string name="settings_greeting_toggle_title">Personalized greeting</string>
+    <string name="settings_greeting_toggle_desc">Include your preferred name in Home greetings.</string>
+    <string name="settings_identity_suggestion_title">Contact identity suggestion</string>
+    <string name="settings_identity_suggestion_desc">Allow opting in to pre-fill your name from a chosen contact.</string>
+
+    <!-- Settings: Privacy, Permissions, Model, About -->
     <string name="settings_section_privacy">Privacy</string>
     <string name="settings_local_memory_title">Local memory only</string>
     <string name="settings_local_memory_desc">Keep conversation history encrypted on this phone.</string>

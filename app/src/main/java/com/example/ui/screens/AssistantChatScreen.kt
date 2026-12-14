@@ -7,22 +7,26 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,28 +40,42 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,47 +83,68 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.ChatMessageEntity
+import com.example.ui.ChatHeaderOrbState
+import com.example.ui.ChatThreadState
+import com.example.ui.EditingMessageState
 import com.example.ui.OrbMode
-import com.example.ui.SaarthiUiState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassIconButton
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.theme.SaarthiAccent
-import com.example.ui.theme.SaarthiShadow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssistantChatScreen(
-    uiState: SaarthiUiState,
+    headerOrbStateFlow: StateFlow<ChatHeaderOrbState>,
+    threadStateFlow: StateFlow<ChatThreadState>,
+    editingMessageFlow: StateFlow<EditingMessageState?>,
     onNavigateBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleOrb: () -> Unit,
-    onSendPrompt: (String) -> Unit,
-    onInvitePriya: (Long) -> Unit,
-    onResetThread: () -> Unit,
+    onSubmitPrompt: (String) -> Unit,
+    onStopGeneration: () -> Unit,
+    onStartEditMessage: (ChatMessageEntity) -> Unit,
+    onCancelEditMessage: () -> Unit,
+    onRegenerateResponse: (Long) -> Unit,
+    onClearConversation: () -> Unit,
     onVoiceMicRequested: () -> Unit,
     voiceNotice: String?,
     modifier: Modifier = Modifier
 ) {
-    var inputText by remember { mutableStateOf("") }
-    var showAttachTray by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
+    val clipboardManager = LocalClipboardManager.current
+    var showCopyFeedback by remember { mutableStateOf(false) }
+    var showClearConfirmDialog by remember { mutableStateOf(false) }
+    var submitScrollSignal by remember { mutableIntStateOf(0) }
 
-    val lastMessageLength = uiState.messages.lastOrNull()?.body?.length ?: 0
-    LaunchedEffect(uiState.messages.size, lastMessageLength) {
-        if (uiState.messages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.messages.lastIndex)
+    LaunchedEffect(showCopyFeedback) {
+        if (showCopyFeedback) {
+            delay(1800L)
+            showCopyFeedback = false
         }
     }
 
-    val benchmarkPrompt = "Read Priya's Compose blur benchmark note."
+    val handleCopyText: (String) -> Unit = remember(clipboardManager) {
+        { text ->
+            clipboardManager.setText(AnnotatedString(text))
+            showCopyFeedback = true
+        }
+    }
 
     Column(
         modifier = modifier
@@ -113,77 +152,56 @@ fun AssistantChatScreen(
             .statusBarsPadding()
             .widthIn(max = 680.dp)
     ) {
-        // Contextual Glass Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            GlassIconButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = stringResource(R.string.cd_back_home),
-                onClick = onNavigateBack,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
-                modifier = Modifier.testTag("chat_back_button")
-            )
+        // Isolated Top Bar — never recomposes on streaming tokens or composer keystrokes
+        ChatTopBar(
+            headerOrbStateFlow = headerOrbStateFlow,
+            onNavigateBack = onNavigateBack,
+            onOpenSettings = onOpenSettings
+        )
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.brand_name),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(R.string.chat_subtitle_on_device),
-                    style = MonoSmallStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            GlassIconButton(
-                icon = Icons.Outlined.Tune,
-                contentDescription = stringResource(R.string.cd_assistant_settings),
-                onClick = onOpenSettings,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
-                modifier = Modifier.testTag("chat_settings_button")
-            )
-        }
-
-        // Scrollable Thread with Floating Glass Orb Header
-        LazyColumn(
-            state = listState,
+        // Isolated Message List + Orb — never recomposes on composer keystrokes
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxWidth()
         ) {
-            item(key = "orb_header") {
-                FloatingGlassOrbSection(
-                    orbMode = uiState.orbMode,
-                    isModelLoading = uiState.isModelLoading,
-                    isGenerating = uiState.isGenerating,
-                    onToggleOrb = onToggleOrb
-                )
-            }
+            ChatMessageListArea(
+                headerOrbStateFlow = headerOrbStateFlow,
+                threadStateFlow = threadStateFlow,
+                submitScrollSignal = submitScrollSignal,
+                onToggleOrb = onToggleOrb,
+                onCopyMessage = handleCopyText,
+                onEditMessage = onStartEditMessage,
+                onRegenerateResponse = onRegenerateResponse
+            )
 
-            items(uiState.messages, key = { it.id }) { message ->
-                if (message.isFromUser) {
-                    UserMessageBubble(message = message)
-                } else {
-                    AssistantMessageBubble(
-                        message = message,
-                        onInvitePriya = { onInvitePriya(message.id) },
-                        onReadBenchmark = { onSendPrompt(benchmarkPrompt) }
+            // Transient Copy Confirmation Pill
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showCopyFeedback,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.testTag("chat_copy_confirmation")
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_copied_confirmation),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             }
         }
 
-        // Optional Voice Notice Banner
+        // Optional Voice Notice
         AnimatedVisibility(visible = voiceNotice != null) {
             voiceNotice?.let { notice ->
                 Text(
@@ -197,8 +215,413 @@ fun AssistantChatScreen(
             }
         }
 
-        // Expandable Attach Context Tray
-        AnimatedVisibility(visible = showAttachTray) {
+        // Isolated Multiline Composer — never recomposes when streaming tokens arrive!
+        ChatComposerBar(
+            headerOrbStateFlow = headerOrbStateFlow,
+            editingMessageFlow = editingMessageFlow,
+            onSubmitPrompt = { prompt ->
+                submitScrollSignal++
+                onSubmitPrompt(prompt)
+            },
+            onStopGeneration = onStopGeneration,
+            onCancelEdit = onCancelEditMessage,
+            onRequestClearConversation = { showClearConfirmDialog = true },
+            onVoiceMicRequested = onVoiceMicRequested
+        )
+    }
+
+    if (showClearConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = {
+                Text(
+                    text = stringResource(R.string.chat_clear_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.chat_clear_dialog_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirmDialog = false
+                        onClearConversation()
+                    },
+                    modifier = Modifier.testTag("chat_clear_confirm_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_clear_confirm),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmDialog = false }) {
+                    Text(stringResource(R.string.chat_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChatTopBar(
+    headerOrbStateFlow: StateFlow<ChatHeaderOrbState>,
+    onNavigateBack: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val headerState by headerOrbStateFlow.collectAsStateWithLifecycle()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        GlassIconButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = stringResource(R.string.cd_back_home),
+            onClick = onNavigateBack,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
+            modifier = Modifier.testTag("chat_back_button")
+        )
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = headerState.assistantDisplayName,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.chat_subtitle_on_device),
+                style = MonoSmallStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        GlassIconButton(
+            icon = Icons.Outlined.Tune,
+            contentDescription = stringResource(R.string.cd_assistant_settings),
+            onClick = onOpenSettings,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f),
+            modifier = Modifier.testTag("chat_settings_button")
+        )
+    }
+}
+
+@Composable
+private fun ChatMessageListArea(
+    headerOrbStateFlow: StateFlow<ChatHeaderOrbState>,
+    threadStateFlow: StateFlow<ChatThreadState>,
+    submitScrollSignal: Int,
+    onToggleOrb: () -> Unit,
+    onCopyMessage: (String) -> Unit,
+    onEditMessage: (ChatMessageEntity) -> Unit,
+    onRegenerateResponse: (Long) -> Unit
+) {
+    val headerState by headerOrbStateFlow.collectAsStateWithLifecycle()
+    val threadState by threadStateFlow.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    // Smart auto-scroll state: tracks whether viewport is anchored to bottom
+    var autoScrollEnabled by remember { mutableStateOf(true) }
+
+    val isAtBottom by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            if (totalItems == 0) {
+                true
+            } else {
+                val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()
+                if (lastVisible == null) {
+                    true
+                } else {
+                    val isLastIndexVisible = lastVisible.index >= totalItems - 1
+                    val itemBottom = lastVisible.offset + lastVisible.size
+                    val viewportBottom = layoutInfo.viewportEndOffset
+                    isLastIndexVisible && (itemBottom - viewportBottom <= 64)
+                }
+            }
+        }
+    }
+
+    // Detect manual upward scrolling vs returning to bottom
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to isAtBottom }
+            .distinctUntilChanged()
+            .collect { (inProgress, atBottom) ->
+                if (inProgress && !atBottom) {
+                    autoScrollEnabled = false
+                } else if (atBottom) {
+                    autoScrollEnabled = true
+                }
+            }
+    }
+
+    // Re-enable auto-scroll and animate to latest message when user submits a prompt
+    LaunchedEffect(submitScrollSignal) {
+        if (submitScrollSignal > 0) {
+            autoScrollEnabled = true
+            val lastIndex = listState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) {
+                listState.animateScrollToItem(lastIndex)
+            }
+        }
+    }
+
+    // Follow newly added messages cleanly
+    val totalMessagesCount = threadState.messages.size + if (threadState.streamingMessage != null) 1 else 0
+    LaunchedEffect(totalMessagesCount) {
+        if (autoScrollEnabled && totalMessagesCount > 0) {
+            val lastIndex = listState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) {
+                listState.animateScrollToItem(lastIndex)
+            }
+        }
+    }
+
+    // Follow streaming response growth smoothly without restarting smooth scroll animations per token
+    val streamingLength = threadState.streamingMessage?.body?.length ?: 0
+    LaunchedEffect(streamingLength) {
+        if (autoScrollEnabled && streamingLength > 0) {
+            val lastIndex = listState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) {
+                listState.scrollToItem(lastIndex, Int.MAX_VALUE)
+            }
+        }
+    }
+
+    // Keep latest message visible when Android keyboard opens
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(imeBottomPx) {
+        if (imeBottomPx > 0 && autoScrollEnabled && totalMessagesCount > 0) {
+            val lastIndex = listState.layoutInfo.totalItemsCount - 1
+            if (lastIndex >= 0) {
+                listState.scrollToItem(lastIndex, Int.MAX_VALUE)
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("chat_message_list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item(key = "orb_header") {
+                FloatingGlassOrbSection(
+                    orbMode = headerState.orbMode,
+                    isModelLoading = headerState.isModelLoading,
+                    isGenerating = headerState.isGenerating,
+                    onToggleOrb = onToggleOrb
+                )
+            }
+
+            if (threadState.isEmpty) {
+                item(key = "empty_chat_state") {
+                    EmptyConversationState(
+                        assistantName = threadState.assistantDisplayName,
+                        modifier = Modifier.testTag("chat_empty_state")
+                    )
+                }
+            }
+
+            items(
+                items = threadState.messages,
+                key = { it.id },
+                contentType = { if (it.isFromUser) "user" else "assistant" }
+            ) { message ->
+                if (message.isFromUser) {
+                    UserMessageBubble(
+                        message = message,
+                        onCopy = { onCopyMessage(message.body) },
+                        onEdit = { onEditMessage(message) }
+                    )
+                } else {
+                    AssistantMessageBubble(
+                        message = message,
+                        assistantName = threadState.assistantDisplayName,
+                        canRegenerate = !headerState.isGenerating,
+                        onCopy = { onCopyMessage(message.body) },
+                        onRegenerate = { onRegenerateResponse(message.id) }
+                    )
+                }
+            }
+
+            val streamingMsg = threadState.streamingMessage
+            if (streamingMsg != null) {
+                item(key = "streaming_assistant_bubble", contentType = "streaming") {
+                    AssistantMessageBubble(
+                        message = streamingMsg,
+                        assistantName = threadState.assistantDisplayName,
+                        canRegenerate = false,
+                        onCopy = { onCopyMessage(streamingMsg.body) },
+                        onRegenerate = {}
+                    )
+                }
+            }
+        }
+
+        // Subtle "Jump to latest" floating pill when user scrolls up to read earlier messages
+        AnimatedVisibility(
+            visible = !autoScrollEnabled && !threadState.isEmpty,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 12.dp)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        autoScrollEnabled = true
+                        coroutineScope.launch {
+                            val lastIndex = listState.layoutInfo.totalItemsCount - 1
+                            if (lastIndex >= 0) {
+                                listState.animateScrollToItem(lastIndex)
+                            }
+                        }
+                    }
+                    .testTag("chat_jump_to_latest"),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                shadowElevation = 8.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.chat_scroll_to_bottom),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_scroll_to_bottom),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Fully isolated multiline composer bar. Local text state stays inside this composable so
+ * typing keystrokes never recompose the message list or orb, and streaming tokens never
+ * recompose this composable.
+ */
+@Composable
+private fun ChatComposerBar(
+    headerOrbStateFlow: StateFlow<ChatHeaderOrbState>,
+    editingMessageFlow: StateFlow<EditingMessageState?>,
+    onSubmitPrompt: (String) -> Unit,
+    onStopGeneration: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onRequestClearConversation: () -> Unit,
+    onVoiceMicRequested: () -> Unit
+) {
+    val headerState by headerOrbStateFlow.collectAsStateWithLifecycle()
+    val editingState by editingMessageFlow.collectAsStateWithLifecycle()
+
+    var inputText by rememberSaveable { mutableStateOf("") }
+    var showActionsTray by remember { mutableStateOf(false) }
+
+    // Populate composer when user chooses "Edit" on a previous message
+    LaunchedEffect(editingState?.messageId) {
+        val editing = editingState
+        if (editing != null) {
+            inputText = editing.originalBody
+        }
+    }
+
+    val isGenerating = headerState.isGenerating
+    val hasText by remember { derivedStateOf { inputText.isNotBlank() } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        // Editing state indicator bar
+        AnimatedVisibility(visible = editingState != null) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .testTag("chat_editing_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_editing_indicator),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                inputText = ""
+                                onCancelEdit()
+                            }
+                            .testTag("chat_cancel_edit_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_cancel_edit),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Compact Chat Action Tray (+)
+        AnimatedVisibility(visible = showActionsTray) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -206,46 +629,40 @@ fun AssistantChatScreen(
                     .padding(horizontal = 20.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ContextAttachChip(
-                    label = stringResource(R.string.chat_context_chip_digest),
+                if (isGenerating) {
+                    ComposerActionChip(
+                        label = stringResource(R.string.chat_context_chip_stop),
+                        onClick = {
+                            showActionsTray = false
+                            onStopGeneration()
+                        }
+                    )
+                }
+                ComposerActionChip(
+                    label = stringResource(R.string.chat_context_chip_clear),
                     onClick = {
-                        showAttachTray = false
-                        onSendPrompt("Summarize my morning notifications digest.")
-                    }
-                )
-                ContextAttachChip(
-                    label = stringResource(R.string.chat_context_chip_reminders),
-                    onClick = {
-                        showAttachTray = false
-                        onSendPrompt("List my due reminders for today.")
-                    }
-                )
-                ContextAttachChip(
-                    label = stringResource(R.string.chat_context_chip_reset),
-                    onClick = {
-                        showAttachTray = false
-                        onResetThread()
-                    }
+                        showActionsTray = false
+                        onRequestClearConversation()
+                    },
+                    modifier = Modifier.testTag("chat_clear_chip")
                 )
             }
         }
 
-        // Bottom Glass Pill-Shaped Input Bar
+        // Bottom Glass Pill-Shaped Multiline Input Bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = CircleShape,
+                shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
                 border = BorderStroke(
                     1.dp,
-                    if (inputText.isNotEmpty()) {
+                    if (hasText || editingState != null) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                     } else {
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
@@ -257,15 +674,14 @@ fun AssistantChatScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Attach Context Button
                     Box(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button) { showAttachTray = !showAttachTray }
+                            .clickable(role = Role.Button) { showActionsTray = !showActionsTray }
                             .testTag("chat_attach_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -277,16 +693,18 @@ fun AssistantChatScreen(
                         )
                     }
 
-                    // Input Field
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 11.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (inputText.isEmpty()) {
                             Text(
-                                text = stringResource(R.string.chat_input_placeholder),
+                                text = stringResource(
+                                    R.string.chat_input_placeholder,
+                                    headerState.assistantDisplayName
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -298,15 +716,11 @@ fun AssistantChatScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (inputText.isNotBlank()) {
-                                        onSendPrompt(inputText)
-                                        inputText = ""
-                                    }
-                                }
+                            singleLine = false,
+                            maxLines = 5,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Default
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -314,8 +728,18 @@ fun AssistantChatScreen(
                         )
                     }
 
-                    // Mic or Send Circular Primary Button
-                    val hasText = inputText.isNotBlank()
+                    // Action Button: Stop while generating, Send when text is entered, Mic when idle/empty
+                    val actionBg = if (isGenerating) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    val actionTint = if (isGenerating) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimary
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -326,29 +750,85 @@ fun AssistantChatScreen(
                                 spotColor = SaarthiAccent.copy(alpha = 0.35f)
                             )
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(actionBg)
                             .clickable(role = Role.Button) {
-                                if (hasText) {
-                                    onSendPrompt(inputText)
-                                    inputText = ""
-                                } else {
-                                    onVoiceMicRequested()
+                                when {
+                                    isGenerating -> onStopGeneration()
+                                    hasText -> {
+                                        val payload = inputText
+                                        inputText = ""
+                                        onSubmitPrompt(payload)
+                                    }
+                                    else -> onVoiceMicRequested()
                                 }
                             }
-                            .testTag(if (hasText) "chat_send_button" else "chat_mic_button"),
+                            .testTag(
+                                when {
+                                    isGenerating -> "chat_stop_button"
+                                    hasText -> "chat_send_button"
+                                    else -> "chat_mic_button"
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (hasText) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic,
+                            imageVector = when {
+                                isGenerating -> Icons.Rounded.Stop
+                                hasText -> Icons.AutoMirrored.Rounded.Send
+                                else -> Icons.Rounded.Mic
+                            },
                             contentDescription = stringResource(
-                                if (hasText) R.string.cd_send_message else R.string.cd_voice_input
+                                when {
+                                    isGenerating -> R.string.cd_stop_generation
+                                    hasText -> R.string.cd_send_message
+                                    else -> R.string.cd_voice_input
+                                }
                             ),
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = actionTint,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyConversationState(
+    assistantName: String,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        contentPadding = 24.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Text(
+                text = stringResource(R.string.chat_empty_title, assistantName),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = stringResource(R.string.chat_empty_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -469,26 +949,79 @@ private fun FloatingGlassOrbSection(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun UserMessageBubble(message: ChatMessageEntity) {
+private fun UserMessageBubble(
+    message: ChatMessageEntity,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 300.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
-            shadowElevation = 6.dp
-        ) {
-            Text(
-                text = message.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-            )
+        Box {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 310.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { menuExpanded = true }
+                    )
+                    .testTag("user_message_${message.id}"),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+                shadowElevation = 6.dp
+            ) {
+                Text(
+                    text = message.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_action_copy)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onCopy()
+                    },
+                    modifier = Modifier.testTag("menu_copy_user_${message.id}")
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_action_edit)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onEdit()
+                    },
+                    modifier = Modifier.testTag("menu_edit_user_${message.id}")
+                )
+            }
         }
         Text(
             text = message.timestampLabel,
@@ -499,147 +1032,143 @@ private fun UserMessageBubble(message: ChatMessageEntity) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AssistantMessageBubble(
     message: ChatMessageEntity,
-    onInvitePriya: () -> Unit,
-    onReadBenchmark: () -> Unit
+    assistantName: String,
+    canRegenerate: Boolean,
+    onCopy: () -> Unit,
+    onRegenerate: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        GlassCard(
-            modifier = Modifier.widthIn(max = 350.dp),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 16.dp
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Box {
+            GlassCard(
+                modifier = Modifier
+                    .widthIn(max = 350.dp)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { menuExpanded = true }
+                    )
+                    .testTag("assistant_message_${message.id}"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 16.dp
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = stringResource(R.string.brand_name),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = message.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            if (message.eventTitle != null && message.eventSubtitle != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = assistantName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = message.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (message.eventTitle != null && message.eventSubtitle != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = message.eventTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = message.eventSubtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        message.eventStatus?.let { status ->
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = status,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    text = message.eventTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Text(
+                                    text = message.eventSubtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            message.eventStatus?.let { status ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = status,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (message.hasActionPills) {
-                Spacer(modifier = Modifier.height(12.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val alreadyInvited = message.eventStatus == "Invited"
-                    Surface(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(enabled = !alreadyInvited, onClick = onInvitePriya)
-                            .testTag("action_invite_priya"),
-                        shape = CircleShape,
-                        color = if (alreadyInvited) {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        } else {
-                            MaterialTheme.colorScheme.primary
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_action_copy)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onCopy()
+                    },
+                    modifier = Modifier.testTag("menu_copy_assistant_${message.id}")
+                )
+                if (canRegenerate) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_action_regenerate)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                         },
-                        shadowElevation = 4.dp
-                    ) {
-                        Text(
-                            text = if (alreadyInvited) {
-                                stringResource(R.string.chat_event_status_invited)
-                            } else {
-                                stringResource(R.string.chat_action_invite_priya)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (alreadyInvited) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            },
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onReadBenchmark)
-                            .testTag("action_read_benchmark"),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chat_action_read_benchmark),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
+                        onClick = {
+                            menuExpanded = false
+                            onRegenerate()
+                        },
+                        modifier = Modifier.testTag("menu_regenerate_assistant_${message.id}")
+                    )
                 }
             }
         }
@@ -654,23 +1183,35 @@ private fun AssistantMessageBubble(
 }
 
 @Composable
-private fun ContextAttachChip(
+private fun ComposerActionChip(
     label: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick, role = Role.Button),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }

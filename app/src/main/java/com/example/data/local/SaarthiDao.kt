@@ -11,6 +11,12 @@ interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages ORDER BY createdAt ASC, id ASC")
     fun getAllMessages(): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt ASC, id ASC")
+    suspend fun getAllMessagesSnapshot(): List<ChatMessageEntity>
+
+    @Query("SELECT * FROM chat_messages WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): ChatMessageEntity?
+
     @Query("SELECT COUNT(*) FROM chat_messages")
     suspend fun getCount(): Int
 
@@ -20,8 +26,20 @@ interface ChatMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(messages: List<ChatMessageEntity>)
 
+    @Query("UPDATE chat_messages SET body = :body WHERE id = :id")
+    suspend fun updateBody(id: Long, body: String)
+
     @Query("UPDATE chat_messages SET eventStatus = :status WHERE id = :id")
     suspend fun updateEventStatus(id: Long, status: String)
+
+    @Query("DELETE FROM chat_messages WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM chat_messages WHERE createdAt > :createdAt OR (createdAt = :createdAt AND id > :id)")
+    suspend fun deleteMessagesAfter(createdAt: Long, id: Long)
+
+    @Query("DELETE FROM chat_messages WHERE body IN (:bodies)")
+    suspend fun deleteDemoMessagesByBody(bodies: List<String>)
 
     @Query("DELETE FROM chat_messages")
     suspend fun clearAll()
@@ -46,6 +64,9 @@ interface ReminderDao {
 
     @Query("DELETE FROM reminders WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM reminders WHERE title = :title AND timeLabel = :timeLabel")
+    suspend fun deleteDemoReminder(title: String, timeLabel: String)
 }
 
 @Dao
@@ -64,4 +85,7 @@ interface NotificationDao {
 
     @Query("UPDATE notifications SET isUnread = 0")
     suspend fun markAllRead()
+
+    @Query("DELETE FROM notifications WHERE sender = :sender AND title = :title AND timeLabel = :timeLabel")
+    suspend fun deleteDemoNotification(sender: String, title: String, timeLabel: String)
 }

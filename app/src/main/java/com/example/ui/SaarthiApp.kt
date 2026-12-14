@@ -42,7 +42,6 @@ fun SaarthiApp(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: SaarthiTab.HOME.route
@@ -64,12 +63,13 @@ fun SaarthiApp(
                 ?.firstOrNull()
             if (!spoken.isNullOrBlank()) {
                 voiceNotice = null
-                viewModel.sendPrompt(spoken)
+                viewModel.submitPrompt(spoken)
             }
         }
     }
 
     fun launchSpeechRecognizer() {
+        val assistantName = viewModel.chatHeaderOrbState.value.assistantDisplayName
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -77,7 +77,7 @@ fun SaarthiApp(
             )
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
-                context.getString(R.string.hero_ask_title)
+                context.getString(R.string.hero_ask_title, assistantName)
             )
         }
         val canHandle = intent.resolveActivity(context.packageManager) != null
@@ -109,7 +109,7 @@ fun SaarthiApp(
     }
 
     fun triggerVoiceCapture() {
-        if (!uiState.settings.microphoneAccess) {
+        if (!viewModel.chatHeaderOrbState.value.microphoneAccess) {
             voiceNotice = context.getString(R.string.chat_voice_permission_notice)
             return
         }
@@ -161,17 +161,18 @@ fun SaarthiApp(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         composable(SaarthiTab.HOME.route) {
+                            val homeState by viewModel.homeState.collectAsStateWithLifecycle()
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
                                 HomeDashboardScreen(
-                                    uiState = uiState,
+                                    uiState = homeState,
                                     onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
                                     onOpenAssistant = { startVoice, prompt ->
                                         navigateToTab(SaarthiTab.ASSISTANT)
                                         if (!prompt.isNullOrBlank()) {
-                                            viewModel.sendPrompt(prompt)
+                                            viewModel.submitPrompt(prompt)
                                         } else if (startVoice) {
                                             triggerVoiceCapture()
                                         }
@@ -191,16 +192,21 @@ fun SaarthiApp(
                                 contentAlignment = Alignment.TopCenter
                             ) {
                                 AssistantChatScreen(
-                                    uiState = uiState,
+                                    headerOrbStateFlow = viewModel.chatHeaderOrbState,
+                                    threadStateFlow = viewModel.chatThreadState,
+                                    editingMessageFlow = viewModel.editingMessage,
                                     onNavigateBack = { navigateToTab(SaarthiTab.HOME) },
                                     onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
                                     onToggleOrb = viewModel::toggleOrbMode,
-                                    onSendPrompt = { prompt ->
+                                    onSubmitPrompt = { prompt ->
                                         voiceNotice = null
-                                        viewModel.sendPrompt(prompt)
+                                        viewModel.submitPrompt(prompt)
                                     },
-                                    onInvitePriya = viewModel::invitePriya,
-                                    onResetThread = viewModel::resetConversation,
+                                    onStopGeneration = viewModel::stopGeneration,
+                                    onStartEditMessage = viewModel::startEditingMessage,
+                                    onCancelEditMessage = viewModel::cancelEditingMessage,
+                                    onRegenerateResponse = viewModel::regenerateResponse,
+                                    onClearConversation = viewModel::clearConversation,
                                     onVoiceMicRequested = ::triggerVoiceCapture,
                                     voiceNotice = voiceNotice
                                 )
@@ -208,14 +214,23 @@ fun SaarthiApp(
                         }
 
                         composable(SaarthiTab.SETTINGS.route) {
+                            val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
                                 SettingsScreen(
-                                    settings = uiState.settings,
-                                    modelState = uiState.modelState,
+                                    settings = settingsState.settings,
+                                    modelState = settingsState.modelState,
                                     onReloadModel = { viewModel.reloadModel() },
+                                    onSaveProfile = viewModel::updateProfile,
+                                    onProfilePhotoSelected = viewModel::setProfileImagePath,
+                                    onRemoveProfilePhoto = viewModel::removeProfileImage,
+                                    onUpdateAssistantName = viewModel::setAssistantDisplayName,
+                                    onSelectResponseStyle = viewModel::setResponseStyle,
+                                    onToggleGreetingPersonalization = viewModel::setGreetingPersonalizationEnabled,
+                                    onToggleIdentitySuggestion = viewModel::setIdentitySuggestionEnabled,
+                                    onResetPersonalization = viewModel::resetPersonalization,
                                     onToggleLocalMemory = viewModel::setLocalMemoryOnly,
                                     onToggleAutoClearVoice = viewModel::setAutoClearVoiceAudio,
                                     onToggleMicrophone = { enabled ->

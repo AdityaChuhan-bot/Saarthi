@@ -163,7 +163,10 @@ fun GlassCard(
  * Top-left Saarthi · Nano glass pill indicator.
  */
 @Composable
-fun SaarthiBrandPill(modifier: Modifier = Modifier) {
+fun SaarthiBrandPill(
+    modifier: Modifier = Modifier,
+    brandName: String = stringResource(R.string.brand_name)
+) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -184,7 +187,7 @@ fun SaarthiBrandPill(modifier: Modifier = Modifier) {
                     .background(SaarthiAccent)
             )
             Text(
-                text = stringResource(R.string.brand_name),
+                text = brandName,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

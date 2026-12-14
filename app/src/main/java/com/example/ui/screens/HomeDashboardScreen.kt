@@ -70,7 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.NotificationItemEntity
 import com.example.data.local.ReminderEntity
-import com.example.ui.SaarthiUiState
+import com.example.ui.HomeUiState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassIconButton
 import com.example.ui.components.SaarthiBrandPill
@@ -84,7 +84,7 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HomeDashboardScreen(
-    uiState: SaarthiUiState,
+    uiState: HomeUiState,
     onOpenSettings: () -> Unit,
     onOpenAssistant: (autoStartVoice: Boolean, quickPrompt: String?) -> Unit,
     onAddReminder: (title: String, timeLabel: String) -> Unit,
@@ -100,14 +100,17 @@ fun HomeDashboardScreen(
     val dateTimeText = remember {
         SimpleDateFormat("EEEE, MMM d · h:mm a", Locale.getDefault()).format(Date())
     }
-    val greetingRes = remember {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when {
-            hour < 12 -> R.string.greeting_morning
-            hour < 17 -> R.string.greeting_afternoon
-            else -> R.string.greeting_evening
-        }
+    val hourOfDay = remember {
+        Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     }
+
+    val assistantName = uiState.personalization.effectiveAssistantName
+    val displayName = if (uiState.personalization.greetingPersonalizationEnabled) {
+        uiState.profile.greetingDisplayName
+    } else {
+        ""
+    }
+    val greetingText = buildDynamicGreeting(hourOfDay = hourOfDay, displayName = displayName)
 
     val summarizeFullPrompt = stringResource(R.string.quick_prompt_summarize_full)
     val focusFullPrompt = stringResource(R.string.quick_prompt_focus_full)
@@ -128,7 +131,10 @@ fun HomeDashboardScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SaarthiBrandPill(modifier = Modifier.testTag("home_brand_pill"))
+            SaarthiBrandPill(
+                brandName = assistantName,
+                modifier = Modifier.testTag("home_brand_pill")
+            )
             GlassIconButton(
                 icon = Icons.Outlined.Tune,
                 contentDescription = stringResource(R.string.cd_open_settings),
@@ -137,7 +143,7 @@ fun HomeDashboardScreen(
             )
         }
 
-        // Greeting Section
+        // Dynamic Greeting Section
         Column(
             modifier = Modifier.padding(top = 2.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -148,9 +154,10 @@ fun HomeDashboardScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = stringResource(greetingRes),
+                text = greetingText,
                 style = MaterialTheme.typography.displayLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("home_greeting_text")
             )
         }
 
@@ -173,7 +180,6 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Mini Frosted Glass Orb
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -209,7 +215,7 @@ fun HomeDashboardScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(R.string.hero_ask_title),
+                            text = stringResource(R.string.hero_ask_title, assistantName),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -221,7 +227,6 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // Primary Mic Button
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -257,7 +262,6 @@ fun HomeDashboardScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Quick Voice Prompt Pills
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -277,14 +281,13 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Quick Actions Widget Grid: Reminders & Notifications
+        // Quick Actions Widget Grid: Reminders & Notifications (Real local data only)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Reminders Glass Widget
             val dueCount = uiState.dueRemindersCount
             val nextReminderText = uiState.nextDueReminder?.let {
                 "${it.timeLabel} · ${it.title}"
@@ -354,7 +357,6 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // Notifications Glass Widget
             val unreadCount = uiState.unreadNotificationsCount
             val sendersSummary = remember(uiState.notifications) {
                 val activeList = uiState.notifications.filter { it.isUnread }.ifEmpty { uiState.notifications }
@@ -440,7 +442,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Recent Assistant Thread Glass Card
+        // Recent Context Glass Card (Honest empty state when no real conversation exists)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -464,19 +466,7 @@ fun HomeDashboardScreen(
                 )
             }
 
-            val defaultBody = stringResource(R.string.recent_context_default_body)
-            val defaultTime = stringResource(R.string.recent_context_default_time)
-            val contextBody = if (uiState.messages.size > 3) {
-                uiState.latestAssistantMessage?.body ?: defaultBody
-            } else {
-                defaultBody
-            }
-            val contextTime = if (uiState.messages.size > 3) {
-                uiState.latestAssistantMessage?.timestampLabel ?: defaultTime
-            } else {
-                defaultTime
-            }
-
+            val latestAssistant = uiState.latestAssistantMessage
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -491,21 +481,28 @@ fun HomeDashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.recent_context_card_title),
+                        text = if (latestAssistant != null) {
+                            stringResource(R.string.recent_context_card_title)
+                        } else {
+                            stringResource(R.string.recent_context_empty_title)
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = contextTime,
-                        style = MonoSmallStyle,
-                        color = MaterialTheme.colorScheme.outline
-                    )
+                    if (latestAssistant != null) {
+                        Text(
+                            text = latestAssistant.timestampLabel,
+                            style = MonoSmallStyle,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = contextBody,
+                    text = latestAssistant?.body
+                        ?: stringResource(R.string.recent_context_empty_body, assistantName),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
@@ -530,12 +527,26 @@ fun HomeDashboardScreen(
             notifications = uiState.notifications,
             onDismiss = { showNotificationsSheet = false },
             onMarkRead = onMarkNotificationRead,
-            onMarkAllRead = onMarkAllNotificationsRead,
-            onSummarizeInChat = {
-                showNotificationsSheet = false
-                onOpenAssistant(false, summarizeFullPrompt)
-            }
+            onMarkAllRead = onMarkAllNotificationsRead
         )
+    }
+}
+
+@Composable
+private fun buildDynamicGreeting(hourOfDay: Int, displayName: String): String {
+    val cleanName = displayName.trim()
+    return if (cleanName.isNotEmpty()) {
+        when {
+            hourOfDay < 12 -> stringResource(R.string.greeting_morning_named, cleanName)
+            hourOfDay < 17 -> stringResource(R.string.greeting_afternoon_named, cleanName)
+            else -> stringResource(R.string.greeting_evening_named, cleanName)
+        }
+    } else {
+        when {
+            hourOfDay < 12 -> stringResource(R.string.greeting_morning_neutral)
+            hourOfDay < 17 -> stringResource(R.string.greeting_afternoon_neutral)
+            else -> stringResource(R.string.greeting_evening_neutral)
+        }
     }
 }
 
@@ -585,7 +596,7 @@ private fun RemindersBottomSheet(
     onDeleteReminder: (Long) -> Unit
 ) {
     var titleInput by remember { mutableStateOf("") }
-    var timeInput by remember { mutableStateOf("4:00 PM") }
+    var timeInput by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -639,7 +650,7 @@ private fun RemindersBottomSheet(
                     onValueChange = { timeInput = it },
                     placeholder = { Text(stringResource(R.string.sheet_add_reminder_time_hint)) },
                     singleLine = true,
-                    modifier = Modifier.weight(0.8f),
+                    modifier = Modifier.weight(0.85f),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -653,6 +664,7 @@ private fun RemindersBottomSheet(
                     if (titleInput.isNotBlank()) {
                         onAddReminder(titleInput, timeInput)
                         titleInput = ""
+                        timeInput = ""
                     }
                 },
                 enabled = titleInput.isNotBlank(),
@@ -668,48 +680,57 @@ private fun RemindersBottomSheet(
                 Text(text = stringResource(R.string.sheet_add_button))
             }
 
-            LazyColumn(
-                modifier = Modifier.height(240.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(reminders, key = { it.id }) { item ->
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleReminder(item.id, !item.isCompleted) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            if (reminders.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.sheet_reminders_empty_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.height(240.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(reminders, key = { it.id }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                         ) {
-                            Icon(
-                                imageVector = if (item.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                                contentDescription = item.title,
-                                tint = if (item.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (item.isCompleted) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-                                    textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                                )
-                                Text(
-                                    text = item.timeLabel,
-                                    style = MonoSmallStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { onDeleteReminder(item.id) }) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleReminder(item.id, !item.isCompleted) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Delete reminder",
-                                    tint = MaterialTheme.colorScheme.outline
+                                    imageVector = if (item.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = item.title,
+                                    tint = if (item.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                                 )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (item.isCompleted) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+                                        textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                    )
+                                    Text(
+                                        text = item.timeLabel,
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteReminder(item.id) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Delete reminder",
+                                        tint = MaterialTheme.colorScheme.outline
+                                    )
+                                }
                             }
                         }
                     }
@@ -725,8 +746,7 @@ private fun NotificationsBottomSheet(
     notifications: List<NotificationItemEntity>,
     onDismiss: () -> Unit,
     onMarkRead: (Long) -> Unit,
-    onMarkAllRead: () -> Unit,
-    onSummarizeInChat: () -> Unit
+    onMarkAllRead: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -751,89 +771,90 @@ private fun NotificationsBottomSheet(
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                TextButton(
-                    onClick = onMarkAllRead,
-                    modifier = Modifier.testTag("mark_all_notifications_read")
-                ) {
-                    Text(text = stringResource(R.string.sheet_mark_all_read))
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier.height(250.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(notifications, key = { it.id }) { item ->
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(
-                            1.dp,
-                            if (item.isUnread) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                            }
-                        ),
-                        modifier = Modifier.clickable { onMarkRead(item.id) }
+                if (notifications.any { it.isUnread }) {
+                    TextButton(
+                        onClick = onMarkAllRead,
+                        modifier = Modifier.testTag("mark_all_notifications_read")
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (item.isUnread) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(SaarthiAccent)
-                                        )
-                                    }
-                                    Text(
-                                        text = "${item.sender} · ${item.title}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Text(
-                                    text = item.timeLabel,
-                                    style = MonoSmallStyle,
-                                    color = MaterialTheme.colorScheme.outline
-                                )
-                            }
-                            Text(
-                                text = item.summary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(text = stringResource(R.string.sheet_mark_all_read))
+                    }
+                } else {
+                    TextButton(onClick = onDismiss) {
+                        Text(text = stringResource(R.string.sheet_close))
                     }
                 }
             }
 
-            Button(
-                onClick = onSummarizeInChat,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("summarize_notifications_button"),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+            if (notifications.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.sheet_notifications_empty_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
                 )
-            ) {
-                Text(text = stringResource(R.string.sheet_ask_saarthi_digest))
+            } else {
+                LazyColumn(
+                    modifier = Modifier.height(250.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(notifications, key = { it.id }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (item.isUnread) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                }
+                            ),
+                            modifier = Modifier.clickable { onMarkRead(item.id) }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (item.isUnread) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(SaarthiAccent)
+                                            )
+                                        }
+                                        Text(
+                                            text = "${item.sender} · ${item.title}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Text(
+                                        text = item.timeLabel,
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                                Text(
+                                    text = item.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

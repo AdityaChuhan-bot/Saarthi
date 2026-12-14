@@ -26,6 +26,14 @@ sealed interface ModelLoadState {
     data class Error(val message: String, val path: String) : ModelLoadState
 }
 
+interface LlmEngine {
+    val modelState: StateFlow<ModelLoadState>
+    val currentModelPath: String
+    suspend fun loadModel(modelPath: String = currentModelPath): ModelLoadState
+    fun generateResponseStream(prompt: String): Flow<String>
+    fun close()
+}
+
 /**
  * Manages the lifecycle and streaming token inference for a local Gemma 3n E2B int4 .task
  * model file stored in Android internal storage via MediaPipe GenAI [LlmInference].
@@ -33,7 +41,7 @@ sealed interface ModelLoadState {
 class LlmManager(
     context: Context,
     initialModelPath: String = defaultModelPath(context)
-) {
+) : LlmEngine {
     private val appContext = context.applicationContext
     private val loadMutex = Mutex()
 
@@ -45,16 +53,16 @@ class LlmManager(
     private val _modelState = MutableStateFlow<ModelLoadState>(
         ModelLoadState.NotLoaded(expectedPath = initialModelPath)
     )
-    val modelState: StateFlow<ModelLoadState> = _modelState.asStateFlow()
+    override val modelState: StateFlow<ModelLoadState> = _modelState.asStateFlow()
 
-    val currentModelPath: String
+    override val currentModelPath: String
         get() = configuredModelPath
 
     /**
      * Resolves the model file from the configured internal storage path (or app-specific
      * external files fallback if present) and initializes [LlmInference].
      */
-    suspend fun loadModel(modelPath: String = configuredModelPath): ModelLoadState =
+    override suspend fun loadModel(modelPath: String): ModelLoadState =
         withContext(Dispatchers.IO) {
             loadMutex.withLock {
                 configuredModelPath = modelPath
@@ -111,7 +119,7 @@ class LlmManager(
      * Streams incremental tokens from MediaPipe [LlmInference.generateResponseAsync].
      * Emits each partial text chunk as it arrives from the native runtime.
      */
-    fun generateResponseStream(prompt: String): Flow<String> = callbackFlow {
+    override fun generateResponseStream(prompt: String): Flow<String> = callbackFlow {
         val inference = llmInference
         if (inference == null) {
             close(IllegalStateException("Local model is not loaded."))
@@ -141,7 +149,7 @@ class LlmManager(
         }
     }
 
-    fun close() {
+    override fun close() {
         closeInternal()
         _modelState.value = ModelLoadState.NotLoaded(expectedPath = configuredModelPath)
     }
