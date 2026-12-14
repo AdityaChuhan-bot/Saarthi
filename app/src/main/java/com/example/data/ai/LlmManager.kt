@@ -1,6 +1,7 @@
 package com.example.data.ai
 
 import android.content.Context
+import android.os.Process
 import android.util.Log
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.google.mediapipe.tasks.genai.llminference.ProgressListener
@@ -92,7 +93,14 @@ class LlmManager(
                         .setMaxTopK(DEFAULT_TOP_K)
                         .build()
 
-                    llmInference = LlmInference.createFromOptions(appContext, options)
+                    val previousPriority = runCatching { Process.getThreadPriority(Process.myTid()) }
+                        .getOrDefault(Process.THREAD_PRIORITY_DEFAULT)
+                    try {
+                        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+                        llmInference = LlmInference.createFromOptions(appContext, options)
+                    } finally {
+                        runCatching { Process.setThreadPriority(previousPriority) }
+                    }
 
                     val loadedState = ModelLoadState.Loaded(
                         path = resolvedFile.absolutePath,

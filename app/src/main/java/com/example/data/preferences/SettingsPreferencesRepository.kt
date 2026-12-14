@@ -1,6 +1,7 @@
 package com.example.data.preferences
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -47,6 +48,7 @@ enum class CloudProviderType(val storageKey: String, val displayName: String, va
     }
 }
 
+@Immutable
 data class UserProfile(
     val preferredName: String = "",
     val fullName: String = "",
@@ -62,6 +64,7 @@ data class UserProfile(
         }
 }
 
+@Immutable
 data class PersonalizationSettings(
     val assistantDisplayName: String = DEFAULT_ASSISTANT_NAME,
     val responseStyle: ResponseStyle = ResponseStyle.BALANCED,
@@ -76,6 +79,7 @@ data class PersonalizationSettings(
     }
 }
 
+@Immutable
 data class SaarthiSettingsState(
     val localMemoryOnly: Boolean = true,
     val autoClearVoiceAudio: Boolean = true,

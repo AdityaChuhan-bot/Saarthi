@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -82,20 +84,8 @@ fun SaarthiApp(
     var voiceNotice by remember { mutableStateOf<String?>(null) }
     var activeHubSection by rememberSaveable { mutableStateOf(HubSection.OVERVIEW) }
 
-    val permissionPrompt by viewModel.permissionPrompt.collectAsStateWithLifecycle()
-    val multiPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        viewModel.clearPermissionPrompt()
-        viewModel.refreshCapabilities()
-    }
-
-    LaunchedEffect(permissionPrompt) {
-        val prompt = permissionPrompt
-        if (prompt != null && prompt.permissions.isNotEmpty()) {
-            multiPermLauncher.launch(prompt.permissions.toTypedArray())
-        }
-    }
+    // Isolated observer so permission prompt state changes never recompose the app shell
+    PermissionPromptHandler(viewModel = viewModel)
 
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -181,20 +171,29 @@ fun SaarthiApp(
         }
     }
 
-    fun navigateToTab(tab: SaarthiTab) {
-        if (tab.route == currentRoute) return
-        voiceNotice = null
-        if (tab == SaarthiTab.HUB) {
-            viewModel.refreshCapabilities()
-        }
-        navController.navigate(tab.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+    val navigateToTab = remember(navController, viewModel) {
+        { tab: SaarthiTab ->
+            val activeRoute = navController.currentDestination?.route ?: SaarthiTab.HOME.route
+            if (tab.route != activeRoute) {
+                voiceNotice = null
+                if (tab == SaarthiTab.HUB) {
+                    viewModel.refreshCapabilities()
+                }
+                navController.navigate(tab.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
+
+    val openSettingsTab = remember(navigateToTab) { { navigateToTab(SaarthiTab.SETTINGS) } }
+    val openHomeTab = remember(navigateToTab) { { navigateToTab(SaarthiTab.HOME) } }
+    val openHubSection = remember { { section: HubSection -> activeHubSection = section } }
+    val backToHubOverview = remember { { activeHubSection = HubSection.OVERVIEW } }
 
     LaunchedEffect(startInAssistant) {
         if (startInAssistant) {
@@ -213,7 +212,7 @@ fun SaarthiApp(
                 if (isExpanded) {
                     GlassNavRail(
                         currentTab = currentTab,
-                        onSelectTab = ::navigateToTab
+                        onSelectTab = navigateToTab
                     )
                 }
 
@@ -224,26 +223,36 @@ fun SaarthiApp(
                     NavHost(
                         navController = navController,
                         startDestination = if (startInAssistant) SaarthiTab.ASSISTANT.route else SaarthiTab.HOME.route,
+                        enterTransition = { EnterTransition.None },
+                        exitTransition = { ExitTransition.None },
+                        popEnterTransition = { EnterTransition.None },
+                        popExitTransition = { ExitTransition.None },
                         modifier = Modifier.fillMaxSize()
                     ) {
                         composable(SaarthiTab.HOME.route) {
                             val homeState by viewModel.homeState.collectAsStateWithLifecycle()
+                            val onOpenAssistantFromHome = remember(navigateToTab, viewModel) {
+                                { startVoice: Boolean, prompt: String? ->
+                                    navigateToTab(SaarthiTab.ASSISTANT)
+                                    if (!prompt.isNullOrBlank()) {
+                                        viewModel.submitPrompt(prompt)
+                                    } else if (startVoice) {
+                                        triggerVoiceCapture()
+                                    }
+                                }
+                            }
+                            val onAddReminderSimple = remember(viewModel) {
+                                { title: String, time: String -> viewModel.addReminder(title, time) }
+                            }
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
                                 HomeDashboardScreen(
                                     uiState = homeState,
-                                    onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
-                                    onOpenAssistant = { startVoice, prompt ->
-                                        navigateToTab(SaarthiTab.ASSISTANT)
-                                        if (!prompt.isNullOrBlank()) {
-                                            viewModel.submitPrompt(prompt)
-                                        } else if (startVoice) {
-                                            triggerVoiceCapture()
-                                        }
-                                    },
-                                    onAddReminder = { title, time -> viewModel.addReminder(title, time) },
+                                    onOpenSettings = openSettingsTab,
+                                    onOpenAssistant = onOpenAssistantFromHome,
+                                    onAddReminder = onAddReminderSimple,
                                     onToggleReminder = viewModel::toggleReminder,
                                     onDeleteReminder = viewModel::deleteReminder,
                                     onMarkNotificationRead = viewModel::markNotificationRead,
@@ -268,8 +277,8 @@ fun SaarthiApp(
                                     pendingApproval = pendingApproval,
                                     onApproveAction = viewModel::approvePendingAction,
                                     onDenyAction = viewModel::denyPendingAction,
-                                    onNavigateBack = { navigateToTab(SaarthiTab.HOME) },
-                                    onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
+                                    onNavigateBack = openHomeTab,
+                                    onOpenSettings = openSettingsTab,
                                     onToggleOrb = viewModel::toggleOrbMode,
                                     onSubmitPrompt = { prompt ->
                                         voiceNotice = null
@@ -294,26 +303,28 @@ fun SaarthiApp(
                             val capabilities by viewModel.capabilities.collectAsStateWithLifecycle()
                             val pendingApproval by viewModel.pendingApproval.collectAsStateWithLifecycle()
                             val feedback by viewModel.hubFeedback.collectAsStateWithLifecycle()
-                            val settingsUi by viewModel.settingsState.collectAsStateWithLifecycle()
 
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
                                 when (activeHubSection) {
-                                    HubSection.OVERVIEW -> HubOverviewScreen(
-                                        assistantName = settingsUi.settings.personalization.effectiveAssistantName,
-                                        capabilities = capabilities,
-                                        pendingApproval = pendingApproval,
-                                        feedbackMessage = feedback,
-                                        onDismissFeedback = viewModel::clearHubFeedback,
-                                        onRefreshCapabilities = viewModel::refreshCapabilities,
-                                        onOpenSection = { activeHubSection = it },
-                                        onApproveAction = viewModel::approvePendingAction,
-                                        onDenyAction = viewModel::denyPendingAction,
-                                        onOpenSettings = { navigateToTab(SaarthiTab.SETTINGS) },
-                                        permissionManager = resolvedPermissionManager
-                                    )
+                                    HubSection.OVERVIEW -> {
+                                        val assistantName by viewModel.assistantDisplayName.collectAsStateWithLifecycle()
+                                        HubOverviewScreen(
+                                            assistantName = assistantName,
+                                            capabilities = capabilities,
+                                            pendingApproval = pendingApproval,
+                                            feedbackMessage = feedback,
+                                            onDismissFeedback = viewModel::clearHubFeedback,
+                                            onRefreshCapabilities = viewModel::refreshCapabilities,
+                                            onOpenSection = openHubSection,
+                                            onApproveAction = viewModel::approvePendingAction,
+                                            onDenyAction = viewModel::denyPendingAction,
+                                            onOpenSettings = openSettingsTab,
+                                            permissionManager = resolvedPermissionManager
+                                        )
+                                    }
 
                                     HubSection.CONTACTS -> {
                                         val contacts by viewModel.contactsResults.collectAsStateWithLifecycle()
@@ -326,7 +337,7 @@ fun SaarthiApp(
                                             contactsIntegration = contactsIntegration,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
-                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onBack = backToHubOverview,
                                             onSearch = viewModel::searchContactsInHub,
                                             onContactPicked = viewModel::addPickedContactToResults,
                                             onDispatchAction = viewModel::dispatchDirectAction,
@@ -343,6 +354,7 @@ fun SaarthiApp(
                                         val hasCalendarReadPerm = remember(capabilities) {
                                             resolvedPermissionManager.hasCalendarReadPermission()
                                         }
+                                        val onRefreshCalendar = remember(viewModel) { { viewModel.refreshCalendar() } }
                                         CalendarHubScreen(
                                             events = events,
                                             freeSlots = freeSlots,
@@ -350,8 +362,8 @@ fun SaarthiApp(
                                             hasCalendarRead = hasCalendarReadPerm,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
-                                            onBack = { activeHubSection = HubSection.OVERVIEW },
-                                            onRefreshCalendar = { viewModel.refreshCalendar() },
+                                            onBack = backToHubOverview,
+                                            onRefreshCalendar = onRefreshCalendar,
                                             onDispatchAction = viewModel::dispatchDirectAction,
                                             onApproveAction = viewModel::approvePendingAction,
                                             onDenyAction = viewModel::denyPendingAction,
@@ -371,7 +383,7 @@ fun SaarthiApp(
                                             hasLocationPermission = hasLocationPerm,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
-                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onBack = backToHubOverview,
                                             onRefreshLocation = viewModel::refreshCurrentLocation,
                                             onDeleteSavedLocation = viewModel::deleteSavedLocation,
                                             onDispatchAction = viewModel::dispatchDirectAction,
@@ -382,6 +394,7 @@ fun SaarthiApp(
                                     }
 
                                     HubSection.COMMUNICATION -> {
+                                        val settingsUi by viewModel.settingsState.collectAsStateWithLifecycle()
                                         val callRules by viewModel.callRules.collectAsStateWithLifecycle()
                                         val callLogs by viewModel.callScreeningLogs.collectAsStateWithLifecycle()
                                         val callRoleHeld = remember(capabilities) {
@@ -400,7 +413,7 @@ fun SaarthiApp(
                                             isAssistantRoleHeld = assistantRoleHeld,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
-                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onBack = backToHubOverview,
                                             onDispatchAction = viewModel::dispatchDirectAction,
                                             onDeleteCallRule = viewModel::deleteCallRule,
                                             onClearCallLogs = viewModel::clearCallScreeningLogs,
@@ -413,16 +426,20 @@ fun SaarthiApp(
                                     }
 
                                     HubSection.AUTOMATION -> {
+                                        val settingsUi by viewModel.settingsState.collectAsStateWithLifecycle()
                                         val routines by viewModel.routines.collectAsStateWithLifecycle()
                                         val executions by viewModel.routineExecutions.collectAsStateWithLifecycle()
+                                        val hasPostNotifPerm = remember(capabilities) {
+                                            resolvedPermissionManager.hasPostNotificationsPermission()
+                                        }
                                         AutomationHubScreen(
                                             settings = settingsUi.settings,
                                             routines = routines,
                                             executions = executions,
-                                            hasPostNotificationsPermission = resolvedPermissionManager.hasPostNotificationsPermission(),
+                                            hasPostNotificationsPermission = hasPostNotifPerm,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
-                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onBack = backToHubOverview,
                                             onConfigureDailyBriefing = { enabled ->
                                                 viewModel.configureDailyBriefing(
                                                     enabled = enabled,
@@ -444,6 +461,7 @@ fun SaarthiApp(
                                     }
 
                                     HubSection.MEMORY_AUDIT -> {
+                                        val settingsUi by viewModel.settingsState.collectAsStateWithLifecycle()
                                         val memories by viewModel.memories.collectAsStateWithLifecycle()
                                         val history by viewModel.actionHistory.collectAsStateWithLifecycle()
                                         MemoryAndAuditHubScreen(
@@ -452,7 +470,7 @@ fun SaarthiApp(
                                             actionHistory = history,
                                             feedbackMessage = feedback,
                                             pendingApproval = pendingApproval,
-                                            onBack = { activeHubSection = HubSection.OVERVIEW },
+                                            onBack = backToHubOverview,
                                             onToggleMemoryEnabled = viewModel::setMemoryEnabled,
                                             onSaveMemory = viewModel::saveMemoryManual,
                                             onDeleteMemory = viewModel::deleteMemory,
@@ -535,12 +553,30 @@ fun SaarthiApp(
                     if (!isExpanded && currentTab != SaarthiTab.ASSISTANT) {
                         FloatingGlassNavBar(
                             currentTab = currentTab,
-                            onSelectTab = ::navigateToTab,
+                            onSelectTab = navigateToTab,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PermissionPromptHandler(viewModel: SaarthiViewModel) {
+    val permissionPrompt by viewModel.permissionPrompt.collectAsStateWithLifecycle()
+    val multiPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.clearPermissionPrompt()
+        viewModel.refreshCapabilities()
+    }
+
+    LaunchedEffect(permissionPrompt) {
+        val prompt = permissionPrompt
+        if (prompt != null && prompt.permissions.isNotEmpty()) {
+            multiPermLauncher.launch(prompt.permissions.toTypedArray())
         }
     }
 }

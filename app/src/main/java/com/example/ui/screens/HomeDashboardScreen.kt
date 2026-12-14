@@ -9,23 +9,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -58,7 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -117,400 +115,74 @@ fun HomeDashboardScreen(
     val summarizeFullPrompt = stringResource(R.string.quick_prompt_summarize_full)
     val focusFullPrompt = stringResource(R.string.quick_prompt_focus_full)
 
-    Column(
+    val openRemindersSheet = remember { { showRemindersSheet = true } }
+    val openNotificationsSheet = remember { { showNotificationsSheet = true } }
+    val openVoiceAssistant = remember(onOpenAssistant) { { onOpenAssistant(true, null) } }
+    val openChatAssistant = remember(onOpenAssistant) { { onOpenAssistant(false, null) } }
+    val onSummarizePrompt = remember(onOpenAssistant, summarizeFullPrompt) {
+        { onOpenAssistant(false, summarizeFullPrompt) }
+    }
+    val onFocusPrompt = remember(onOpenAssistant, focusFullPrompt) {
+        { onOpenAssistant(false, focusFullPrompt) }
+    }
+
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 120.dp)
             .widthIn(max = 600.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // Top App Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SaarthiBrandPill(
-                brandName = assistantName,
-                modifier = Modifier.testTag("home_brand_pill")
-            )
-            GlassIconButton(
-                icon = Icons.Outlined.Tune,
-                contentDescription = stringResource(R.string.cd_open_settings),
-                onClick = onOpenSettings,
-                modifier = Modifier.testTag("home_settings_button")
+        item(key = "home_header", contentType = "header") {
+            HomeTopHeader(
+                assistantName = assistantName,
+                onOpenSettings = onOpenSettings
             )
         }
 
         // Dynamic Greeting Section
-        Column(
-            modifier = Modifier.padding(top = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = dateTimeText,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = greetingText,
-                style = MaterialTheme.typography.displayLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("home_greeting_text")
+        item(key = "home_greeting", contentType = "greeting") {
+            HomeGreetingHeader(
+                dateTimeText = dateTimeText,
+                greetingText = greetingText
             )
         }
 
         // Hero Voice Command Shortcut Glass Card
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("hero_ask_saarthi_card"),
-            shape = RoundedCornerShape(28.dp),
-            shadowElevation = 14.dp,
-            contentPadding = 24.dp
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = CircleShape,
-                                ambientColor = SaarthiAccent.copy(alpha = 0.35f),
-                                spotColor = SaarthiAccent.copy(alpha = 0.35f)
-                            )
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                        SaarthiAccent.copy(alpha = 0.20f),
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    )
-                                )
-                            )
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(R.string.hero_ask_title, assistantName),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.hero_ask_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("hero_mic_button")
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) {
-                            onOpenAssistant(true, null)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = CircleShape,
-                                ambientColor = SaarthiAccent.copy(alpha = 0.4f),
-                                spotColor = SaarthiAccent.copy(alpha = 0.4f)
-                            )
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = stringResource(R.string.cd_start_voice_command),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuickPromptPill(
-                    icon = Icons.Outlined.Summarize,
-                    label = stringResource(R.string.quick_prompt_summarize),
-                    onClick = { onOpenAssistant(false, summarizeFullPrompt) },
-                    modifier = Modifier.testTag("quick_prompt_summarize")
-                )
-                QuickPromptPill(
-                    icon = Icons.Outlined.Timer,
-                    label = stringResource(R.string.quick_prompt_focus),
-                    onClick = { onOpenAssistant(false, focusFullPrompt) },
-                    modifier = Modifier.testTag("quick_prompt_focus")
-                )
-            }
+        item(key = "home_hero", contentType = "hero") {
+            HomeHeroVoiceCard(
+                assistantName = assistantName,
+                onStartVoice = openVoiceAssistant,
+                onSummarizePrompt = onSummarizePrompt,
+                onFocusPrompt = onFocusPrompt
+            )
         }
 
-        // Quick Actions Widget Grid: Reminders & Notifications (Real local data only)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            val dueCount = uiState.dueRemindersCount
+        // Quick Actions Widget Grid: Reminders & Notifications (Single-pass layout, zero IntrinsicSize.Max)
+        item(key = "home_widgets", contentType = "widgets") {
             val nextReminderText = uiState.nextDueReminder?.let {
                 "${it.timeLabel} · ${it.title}"
             } ?: stringResource(R.string.widget_reminders_empty)
 
-            GlassCard(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("widget_reminders_card"),
-                shape = RoundedCornerShape(24.dp),
-                contentPadding = 16.dp,
-                onClick = { showRemindersSheet = true }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Alarm,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-                    ) {
-                        Text(
-                            text = if (dueCount > 0) {
-                                stringResource(R.string.widget_reminders_due_count, dueCount)
-                            } else {
-                                stringResource(R.string.widget_reminders_all_clear)
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.widget_reminders_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = nextReminderText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            val unreadCount = uiState.unreadNotificationsCount
-            val sendersSummary = remember(uiState.notifications) {
-                val activeList = uiState.notifications.filter { it.isUnread }.ifEmpty { uiState.notifications }
-                val names = activeList.map { it.sender }.distinct().take(3)
-                when (names.size) {
-                    0 -> ""
-                    1 -> names[0]
-                    2 -> "${names[0]} & ${names[1]}"
-                    else -> "${names[0]}, ${names[1]} & ${names[2]}"
-                }
-            }
-
-            GlassCard(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("widget_notifications_card"),
-                shape = RoundedCornerShape(24.dp),
-                contentPadding = 16.dp,
-                onClick = { showNotificationsSheet = true }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.NotificationsActive,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (unreadCount > 0) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-                        }
-                    ) {
-                        Text(
-                            text = if (unreadCount > 0) {
-                                stringResource(R.string.widget_notifications_new_count, unreadCount)
-                            } else {
-                                stringResource(R.string.widget_notifications_all_read)
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = if (unreadCount > 0) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.widget_notifications_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = sendersSummary.ifEmpty { stringResource(R.string.widget_notifications_empty) },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            HomeQuickWidgetsRow(
+                dueRemindersCount = uiState.dueRemindersCount,
+                nextReminderText = nextReminderText,
+                unreadNotificationsCount = uiState.unreadNotificationsCount,
+                sendersSummary = uiState.notificationSendersSummary,
+                onOpenReminders = openRemindersSheet,
+                onOpenNotifications = openNotificationsSheet
+            )
         }
 
         // Recent Context Glass Card (Honest empty state when no real conversation exists)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.recent_context_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(R.string.recent_context_open_chat),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onOpenAssistant(false, null) }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                        .testTag("recent_context_open_chat")
-                )
-            }
-
-            val latestAssistant = uiState.latestAssistantMessage
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("recent_context_card"),
-                shape = RoundedCornerShape(24.dp),
-                contentPadding = 24.dp,
-                onClick = { onOpenAssistant(false, null) }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (latestAssistant != null) {
-                            stringResource(R.string.recent_context_card_title)
-                        } else {
-                            stringResource(R.string.recent_context_empty_title)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (latestAssistant != null) {
-                        Text(
-                            text = latestAssistant.timestampLabel,
-                            style = MonoSmallStyle,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = latestAssistant?.body
-                        ?: stringResource(R.string.recent_context_empty_body, assistantName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        item(key = "home_recent_context", contentType = "recent_context") {
+            HomeRecentContextSection(
+                assistantName = assistantName,
+                latestAssistant = uiState.latestAssistantMessage,
+                onOpenChat = openChatAssistant
+            )
         }
     }
 
@@ -533,6 +205,422 @@ fun HomeDashboardScreen(
             onMarkAllRead = onMarkAllNotificationsRead,
             onClearAll = onClearAllNotifications
         )
+    }
+}
+
+@Composable
+private fun HomeTopHeader(
+    assistantName: String,
+    onOpenSettings: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SaarthiBrandPill(
+            brandName = assistantName,
+            modifier = Modifier.testTag("home_brand_pill")
+        )
+        GlassIconButton(
+            icon = Icons.Outlined.Tune,
+            contentDescription = stringResource(R.string.cd_open_settings),
+            onClick = onOpenSettings,
+            modifier = Modifier.testTag("home_settings_button")
+        )
+    }
+}
+
+@Composable
+private fun HomeGreetingHeader(
+    dateTimeText: String,
+    greetingText: String
+) {
+    Column(
+        modifier = Modifier.padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = dateTimeText,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = greetingText,
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("home_greeting_text")
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeHeroVoiceCard(
+    assistantName: String,
+    onStartVoice: () -> Unit,
+    onSummarizePrompt: () -> Unit,
+    onFocusPrompt: () -> Unit
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceHighestColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hero_ask_saarthi_card"),
+        shape = RoundedCornerShape(28.dp),
+        contentPadding = 24.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .drawWithCache {
+                            val orbBrush = Brush.linearGradient(
+                                colors = listOf(
+                                    primaryColor.copy(alpha = 0.35f),
+                                    SaarthiAccent.copy(alpha = 0.20f),
+                                    surfaceHighestColor
+                                )
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = orbBrush)
+                            }
+                        }
+                        .border(
+                            BorderStroke(1.dp, primaryColor.copy(alpha = 0.42f)),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = primaryColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.hero_ask_title, assistantName),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.hero_ask_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("hero_mic_button")
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onStartVoice),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(primaryColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.cd_start_voice_command),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            QuickPromptPill(
+                icon = Icons.Outlined.Summarize,
+                label = stringResource(R.string.quick_prompt_summarize),
+                onClick = onSummarizePrompt,
+                modifier = Modifier.testTag("quick_prompt_summarize")
+            )
+            QuickPromptPill(
+                icon = Icons.Outlined.Timer,
+                label = stringResource(R.string.quick_prompt_focus),
+                onClick = onFocusPrompt,
+                modifier = Modifier.testTag("quick_prompt_focus")
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickWidgetsRow(
+    dueRemindersCount: Int,
+    nextReminderText: String,
+    unreadNotificationsCount: Int,
+    sendersSummary: String,
+    onOpenReminders: () -> Unit,
+    onOpenNotifications: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        HomeRemindersWidgetCard(
+            dueCount = dueRemindersCount,
+            nextReminderText = nextReminderText,
+            onClick = onOpenReminders,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 136.dp)
+        )
+        HomeNotificationsWidgetCard(
+            unreadCount = unreadNotificationsCount,
+            sendersSummary = sendersSummary,
+            onClick = onOpenNotifications,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 136.dp)
+        )
+    }
+}
+
+@Composable
+private fun HomeRemindersWidgetCard(
+    dueCount: Int,
+    nextReminderText: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        modifier = modifier.testTag("widget_reminders_card"),
+        shape = RoundedCornerShape(24.dp),
+        contentPadding = 16.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Alarm,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+            ) {
+                Text(
+                    text = if (dueCount > 0) {
+                        stringResource(R.string.widget_reminders_due_count, dueCount)
+                    } else {
+                        stringResource(R.string.widget_reminders_all_clear)
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.widget_reminders_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = nextReminderText,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeNotificationsWidgetCard(
+    unreadCount: Int,
+    sendersSummary: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        modifier = modifier.testTag("widget_notifications_card"),
+        shape = RoundedCornerShape(24.dp),
+        contentPadding = 16.dp,
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = if (unreadCount > 0) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                }
+            ) {
+                Text(
+                    text = if (unreadCount > 0) {
+                        stringResource(R.string.widget_notifications_new_count, unreadCount)
+                    } else {
+                        stringResource(R.string.widget_notifications_all_read)
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = if (unreadCount > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.widget_notifications_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = sendersSummary.ifEmpty { stringResource(R.string.widget_notifications_empty) },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeRecentContextSection(
+    assistantName: String,
+    latestAssistant: com.example.data.local.ChatMessageEntity?,
+    onOpenChat: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.recent_context_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = stringResource(R.string.recent_context_open_chat),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenChat)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .testTag("recent_context_open_chat")
+            )
+        }
+
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recent_context_card"),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = 24.dp,
+            onClick = onOpenChat
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (latestAssistant != null) {
+                        stringResource(R.string.recent_context_card_title)
+                    } else {
+                        stringResource(R.string.recent_context_empty_title)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (latestAssistant != null) {
+                    Text(
+                        text = latestAssistant.timestampLabel,
+                        style = MonoSmallStyle,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = latestAssistant?.body
+                    ?: stringResource(R.string.recent_context_empty_body, assistantName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

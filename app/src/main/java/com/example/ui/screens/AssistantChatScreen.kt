@@ -81,10 +81,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -889,16 +890,20 @@ private fun FloatingGlassOrbSection(
     onToggleOrb: () -> Unit
 ) {
     val isBusy = isModelLoading || isGenerating
-    val infiniteTransition = rememberInfiniteTransition(label = "orb_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = if (isBusy || orbMode == OrbMode.THINKING) 1.07f else 1.03f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isBusy) 650 else 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb_scale"
-    )
+    val pulseScaleState = if (isBusy) {
+        val infiniteTransition = rememberInfiniteTransition(label = "orb_pulse")
+        infiniteTransition.animateFloat(
+            initialValue = 0.97f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "orb_scale"
+        )
+    } else {
+        null
+    }
 
     val isListening = orbMode == OrbMode.LISTENING && !isBusy
     val statusLabelRes = when {
@@ -907,6 +912,8 @@ private fun FloatingGlassOrbSection(
         isListening -> R.string.chat_orb_listening
         else -> R.string.chat_orb_thinking
     }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceHighColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(
         modifier = Modifier
@@ -918,25 +925,26 @@ private fun FloatingGlassOrbSection(
         Box(
             modifier = Modifier
                 .size(84.dp)
-                .scale(pulseScale)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    ambientColor = SaarthiAccent.copy(alpha = 0.38f),
-                    spotColor = SaarthiAccent.copy(alpha = 0.38f)
-                )
+                .graphicsLayer {
+                    val s = pulseScaleState?.value ?: 1f
+                    scaleX = s
+                    scaleY = s
+                }
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
+                .drawWithCache {
+                    val outerBrush = Brush.linearGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
+                            primaryColor.copy(alpha = 0.38f),
                             SaarthiAccent.copy(alpha = 0.22f),
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                            surfaceHighColor.copy(alpha = 0.85f)
                         )
                     )
-                )
+                    onDrawBehind {
+                        drawCircle(brush = outerBrush)
+                    }
+                }
                 .border(
-                    BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)),
+                    BorderStroke(1.2.dp, primaryColor.copy(alpha = 0.48f)),
                     CircleShape
                 )
                 .clickable(onClick = onToggleOrb, role = Role.Button)
@@ -947,16 +955,19 @@ private fun FloatingGlassOrbSection(
                 modifier = Modifier
                     .size(50.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
+                    .drawWithCache {
+                        val innerBrush = Brush.linearGradient(
                             colors = listOf(
                                 SaarthiAccent.copy(alpha = 0.42f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                primaryColor.copy(alpha = 0.22f)
                             )
                         )
-                    )
+                        onDrawBehind {
+                            drawCircle(brush = innerBrush)
+                        }
+                    }
                     .border(
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
+                        BorderStroke(1.dp, primaryColor.copy(alpha = 0.32f)),
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -964,7 +975,7 @@ private fun FloatingGlassOrbSection(
                 Icon(
                     imageVector = if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Psychology,
                     contentDescription = stringResource(R.string.cd_toggle_orb),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = primaryColor,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -974,7 +985,7 @@ private fun FloatingGlassOrbSection(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)),
-            shadowElevation = 4.dp
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1024,7 +1035,7 @@ private fun UserMessageBubble(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
-                shadowElevation = 6.dp
+                shadowElevation = 0.dp
             ) {
                 Text(
                     text = message.body,

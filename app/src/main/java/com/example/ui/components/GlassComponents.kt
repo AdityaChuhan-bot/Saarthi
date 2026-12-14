@@ -1,8 +1,7 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -14,12 +13,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,17 +36,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -64,6 +65,11 @@ import com.example.ui.theme.SaarthiAccent
 import com.example.ui.theme.SaarthiSecondaryContainer
 import com.example.ui.theme.SaarthiShadow
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
+data class StableList<T>(val items: List<T> = emptyList())
+
 enum class SaarthiTab(val route: String) {
     HOME("home_dashboard"),
     ASSISTANT("assistant_chat"),
@@ -73,7 +79,8 @@ enum class SaarthiTab(val route: String) {
 
 /**
  * Full-screen stationary atmospheric dark backdrop with top radial sapphire glow
- * matching the Stitch glassmorphic screens.
+ * matching the Stitch glassmorphic screens. Shaders are cached via [drawWithCache]
+ * so scrolling and animations never reallocate GPU gradient brushes.
  */
 @Composable
 fun AtmosphericBackdrop(
@@ -86,35 +93,35 @@ fun AtmosphericBackdrop(
         modifier = modifier
             .fillMaxSize()
             .background(bgColor)
-            .drawBehind {
-                // Top vertical atmospheric wash
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to SaarthiAccent.copy(alpha = 0.16f),
-                            0.22f to SaarthiSecondaryContainer.copy(alpha = 0.10f),
-                            0.46f to Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = size.height
-                    )
-                )
-                // Soft centered sapphire radial glow behind top glass surfaces
-                val glowCenter = Offset(size.width * 0.5f, size.height * glowTopOffsetRatio)
-                val glowRadius = size.width * 0.72f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            SaarthiAccent.copy(alpha = 0.20f),
-                            SaarthiAccent.copy(alpha = 0.06f),
-                            Color.Transparent
-                        ),
-                        center = glowCenter,
-                        radius = glowRadius
+            .drawWithCache {
+                val verticalWash = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to SaarthiAccent.copy(alpha = 0.16f),
+                        0.22f to SaarthiSecondaryContainer.copy(alpha = 0.10f),
+                        0.46f to Color.Transparent
                     ),
-                    radius = glowRadius,
-                    center = glowCenter
+                    startY = 0f,
+                    endY = size.height
                 )
+                val glowCenter = Offset(size.width * 0.5f, size.height * glowTopOffsetRatio)
+                val glowRadius = (size.width * 0.72f).coerceAtLeast(1f)
+                val radialGlow = Brush.radialGradient(
+                    colors = listOf(
+                        SaarthiAccent.copy(alpha = 0.20f),
+                        SaarthiAccent.copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = glowCenter,
+                    radius = glowRadius
+                )
+                onDrawBehind {
+                    drawRect(brush = verticalWash)
+                    drawCircle(
+                        brush = radialGlow,
+                        radius = glowRadius,
+                        center = glowCenter
+                    )
+                }
             },
         content = content
     )
@@ -122,38 +129,58 @@ fun AtmosphericBackdrop(
 
 /**
  * Translucent dark glass panel with specular top sheen and hairline border.
+ * Draws fill, cached top specular sheen, and 1.dp border in a single [drawWithCache] pass
+ * to eliminate stacked offscreen layers and expensive per-card shadow RenderNodes during scroll.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.76f),
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f),
-    shadowElevation: Dp = 10.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f),
+    shadowElevation: Dp = 0.dp,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val baseModifier = modifier
-        .shadow(
-            elevation = shadowElevation,
-            shape = shape,
-            ambientColor = SaarthiShadow.copy(alpha = 0.45f),
-            spotColor = SaarthiShadow.copy(alpha = 0.45f)
-        )
-        .clip(shape)
-        .background(containerColor)
-        .background(
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.045f),
-                    Color.Transparent
-                )
-            )
-        )
-        .border(BorderStroke(1.dp, borderColor), shape)
         .then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            if (shadowElevation > 0.dp) {
+                Modifier.shadow(
+                    elevation = shadowElevation,
+                    shape = shape,
+                    ambientColor = SaarthiShadow.copy(alpha = 0.42f),
+                    spotColor = SaarthiShadow.copy(alpha = 0.42f)
+                )
+            } else {
+                Modifier
+            }
+        )
+        .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val sheenBrush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.048f),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = size.height
+            )
+            val stroke = Stroke(width = 1.dp.toPx())
+            onDrawBehind {
+                drawOutline(outline = outline, color = containerColor)
+                drawOutline(outline = outline, brush = sheenBrush)
+                drawOutline(outline = outline, color = borderColor, style = stroke)
+            }
+        }
+        .then(
+            if (onClick != null) {
+                Modifier
+                    .clip(shape)
+                    .clickable(onClick = onClick)
+            } else {
+                Modifier
+            }
         )
 
     Column(
@@ -173,9 +200,9 @@ fun SaarthiBrandPill(
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.76f),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)),
-        shadowElevation = 6.dp
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -185,7 +212,6 @@ fun SaarthiBrandPill(
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .shadow(4.dp, CircleShape, ambientColor = SaarthiAccent, spotColor = SaarthiAccent)
                     .clip(CircleShape)
                     .background(SaarthiAccent)
             )
@@ -212,7 +238,7 @@ fun GlassIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.76f),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
     iconTint: Color = MaterialTheme.colorScheme.onSurface
 ) {
     Box(
@@ -225,7 +251,6 @@ fun GlassIconButton(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .shadow(6.dp, CircleShape, ambientColor = SaarthiShadow.copy(alpha = 0.35f))
                 .clip(CircleShape)
                 .background(containerColor)
                 .border(
@@ -246,6 +271,8 @@ fun GlassIconButton(
 
 /**
  * Custom Saarthi pill toggle switch matching the Stitch Settings design.
+ * Uses a single float animator read inside [drawBehind] and [graphicsLayer] so toggling
+ * never triggers recomposition or layout passes.
  */
 @Composable
 fun SaarthiSwitch(
@@ -254,27 +281,16 @@ fun SaarthiSwitch(
     contentDescriptionText: String,
     modifier: Modifier = Modifier
 ) {
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        label = "switch_track"
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "switch_thumb"
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
+    val progressState: State<Float> = animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "switch_thumb_offset"
+        label = "switch_progress"
     )
+    val trackOnColor = MaterialTheme.colorScheme.primary
+    val trackOffColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val thumbOnColor = MaterialTheme.colorScheme.onPrimary
+    val thumbOffColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
     Box(
         modifier = modifier
@@ -290,13 +306,13 @@ fun SaarthiSwitch(
             modifier = Modifier
                 .size(width = 48.dp, height = 28.dp)
                 .clip(CircleShape)
-                .background(trackColor)
+                .drawBehind {
+                    val fraction = progressState.value.coerceIn(0f, 1f)
+                    drawRect(lerp(trackOffColor, trackOnColor, fraction))
+                }
                 .then(
                     if (!checked) {
-                        Modifier.border(
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                            CircleShape
-                        )
+                        Modifier.border(BorderStroke(1.dp, borderColor), CircleShape)
                     } else {
                         Modifier
                     }
@@ -306,10 +322,15 @@ fun SaarthiSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
+                    .graphicsLayer {
+                        translationX = 20.dp.toPx() * progressState.value
+                    }
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(thumbColor)
+                    .drawBehind {
+                        val fraction = progressState.value.coerceIn(0f, 1f)
+                        drawCircle(lerp(thumbOffColor, thumbOnColor, fraction))
+                    }
             )
         }
     }
@@ -333,9 +354,9 @@ fun FloatingGlassNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-            shadowElevation = 16.dp
+            shadowElevation = 10.dp
         ) {
             Row(
                 modifier = Modifier.padding(4.dp),
@@ -383,14 +404,8 @@ private fun NavPillItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        label = "nav_pill_bg"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "nav_pill_fg"
-    )
+    val containerColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         modifier = modifier

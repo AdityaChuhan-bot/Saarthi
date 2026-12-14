@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,10 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Cloud
@@ -221,77 +221,80 @@ fun SettingsScreen(
         }
     }
 
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 120.dp)
             .widthIn(max = 600.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Top App Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SaarthiBrandPill(
-                brandName = settings.personalization.effectiveAssistantName,
-                modifier = Modifier.testTag("settings_brand_pill")
-            )
-
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.76f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)),
-                shadowElevation = 6.dp
+        item(key = "settings_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                SaarthiBrandPill(
+                    brandName = settings.personalization.effectiveAssistantName,
+                    modifier = Modifier.testTag("settings_brand_pill")
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)),
+                    shadowElevation = 0.dp
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.VerifiedUser,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_badge_encrypted),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.VerifiedUser,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_badge_encrypted),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
 
         // Settings Headline
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.settings_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        item(key = "settings_headline") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(R.string.settings_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         // Profile Glass Section
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_profile_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_profile") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_profile_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             SectionHeader(
                 icon = Icons.Outlined.Person,
                 title = stringResource(R.string.settings_section_profile)
@@ -433,15 +436,17 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Personalization Glass Section
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_personalization_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_personalization") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_personalization_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             SectionHeader(
                 icon = Icons.Outlined.Tune,
                 title = stringResource(R.string.settings_section_personalization)
@@ -545,15 +550,17 @@ fun SettingsScreen(
                 modifier = Modifier.testTag("profile_reset_personalization_button")
             )
         }
+        }
 
         // Privacy Glass Section
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_privacy_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_privacy") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_privacy_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             SectionHeader(
                 icon = Icons.Outlined.Shield,
                 title = stringResource(R.string.settings_section_privacy)
@@ -576,15 +583,17 @@ fun SettingsScreen(
                 testTag = "toggle_auto_clear_voice"
             )
         }
+        }
 
         // Permissions Glass Section
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_permissions_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_permissions") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_permissions_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             SectionHeader(
                 icon = Icons.Outlined.AdminPanelSettings,
                 title = stringResource(R.string.settings_section_permissions)
@@ -655,15 +664,17 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Voice Experience Section
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_voice_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_voice") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_voice_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             SectionHeader(
                 icon = Icons.Outlined.RecordVoiceOver,
                 title = "Voice experience"
@@ -709,42 +720,44 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Model Glass Section wired to LlmManager ModelLoadState
-        val modelSizeLabel = when (modelState) {
-            is ModelLoadState.Loaded -> modelState.formattedSize
-            else -> stringResource(R.string.settings_model_size)
-        }
-        val modelDescription = when (modelState) {
-            is ModelLoadState.Loaded -> stringResource(R.string.settings_model_desc_loaded)
-            is ModelLoadState.Loading -> stringResource(R.string.settings_model_desc_loading)
-            is ModelLoadState.NotLoaded -> stringResource(R.string.settings_model_desc_not_loaded)
-            is ModelLoadState.Error -> modelState.message
-        }
-        val modelStatusLabel = when (modelState) {
-            is ModelLoadState.Loaded -> stringResource(R.string.settings_model_status_loaded)
-            is ModelLoadState.Loading -> stringResource(R.string.settings_model_status_loading)
-            is ModelLoadState.NotLoaded -> stringResource(R.string.settings_model_status_not_loaded)
-            is ModelLoadState.Error -> stringResource(R.string.settings_model_status_error)
-        }
-        val modelStatusTextColor = when (modelState) {
-            is ModelLoadState.Loaded -> MaterialTheme.colorScheme.primary
-            is ModelLoadState.Error -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.onSurface
-        }
-        val modelStatusBorderColor = when (modelState) {
-            is ModelLoadState.Loaded -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-            is ModelLoadState.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.48f)
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
-        }
+        item(key = "settings_model") {
+            val modelSizeLabel = when (modelState) {
+                is ModelLoadState.Loaded -> modelState.formattedSize
+                else -> stringResource(R.string.settings_model_size)
+            }
+            val modelDescription = when (modelState) {
+                is ModelLoadState.Loaded -> stringResource(R.string.settings_model_desc_loaded)
+                is ModelLoadState.Loading -> stringResource(R.string.settings_model_desc_loading)
+                is ModelLoadState.NotLoaded -> stringResource(R.string.settings_model_desc_not_loaded)
+                is ModelLoadState.Error -> modelState.message
+            }
+            val modelStatusLabel = when (modelState) {
+                is ModelLoadState.Loaded -> stringResource(R.string.settings_model_status_loaded)
+                is ModelLoadState.Loading -> stringResource(R.string.settings_model_status_loading)
+                is ModelLoadState.NotLoaded -> stringResource(R.string.settings_model_status_not_loaded)
+                is ModelLoadState.Error -> stringResource(R.string.settings_model_status_error)
+            }
+            val modelStatusTextColor = when (modelState) {
+                is ModelLoadState.Loaded -> MaterialTheme.colorScheme.primary
+                is ModelLoadState.Error -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            val modelStatusBorderColor = when (modelState) {
+                is ModelLoadState.Loaded -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                is ModelLoadState.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.48f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
+            }
 
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_model_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_model_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -826,15 +839,17 @@ fun SettingsScreen(
                 testTag = "toggle_local_only_mode"
             )
         }
+        }
 
         // Optional Hybrid Cloud AI Section (Disabled by default; Keystore AES-256-GCM key storage)
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_cloud_ai_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_cloud_ai") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_cloud_ai_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1010,15 +1025,17 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // About Glass Section
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_about_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 24.dp
-        ) {
+        item(key = "settings_about") {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_about_card"),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = 24.dp
+            ) {
             SectionHeader(
                 icon = Icons.Outlined.Info,
                 title = stringResource(R.string.settings_section_about)
@@ -1059,6 +1076,7 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
         }
     }
 

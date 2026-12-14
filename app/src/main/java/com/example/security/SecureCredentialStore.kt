@@ -26,7 +26,10 @@ interface CredentialStore {
 }
 
 class SecureCredentialStore(context: Context) : CredentialStore {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs by lazy {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     override fun saveSecret(alias: String, plaintext: String): Boolean {
         val clean = plaintext.trim()

@@ -1,9 +1,11 @@
 package com.example.data.local
 
+import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+@Immutable
 @Entity(tableName = "chat_messages")
 data class ChatMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -20,6 +22,7 @@ data class ChatMessageEntity(
     val inferenceSource: String = "LOCAL"
 )
 
+@Immutable
 @Entity(tableName = "reminders")
 data class ReminderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -35,6 +38,7 @@ data class ReminderEntity(
     val locationLabel: String = ""
 )
 
+@Immutable
 @Entity(tableName = "notifications")
 data class NotificationItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -54,6 +58,7 @@ data class NotificationItemEntity(
     val contentHash: String = ""
 )
 
+@Immutable
 @Entity(tableName = "action_history")
 data class ActionHistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -68,6 +73,7 @@ data class ActionHistoryEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "memory_entries")
 data class MemoryEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -79,6 +85,7 @@ data class MemoryEntryEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "saved_locations")
 data class SavedLocationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -89,6 +96,7 @@ data class SavedLocationEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "call_rules")
 data class CallRuleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -98,6 +106,7 @@ data class CallRuleEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "call_screening_logs")
 data class CallScreeningLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -108,6 +117,7 @@ data class CallScreeningLogEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "automation_routines")
 data class AutomationRoutineEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -122,6 +132,7 @@ data class AutomationRoutineEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "routine_executions")
 data class RoutineExecutionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -132,6 +143,7 @@ data class RoutineExecutionEntity(
     val executedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "calendar_event_refs")
 data class CalendarEventRefEntity(
     @PrimaryKey val idempotencyKey: String,
@@ -142,6 +154,7 @@ data class CalendarEventRefEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "notification_app_filters")
 data class NotificationAppFilterEntity(
     @PrimaryKey val packageName: String,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,10 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Contacts
@@ -84,7 +85,9 @@ private data class HubSettingsPrompt(
     val settingsIntent: Intent
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+private val HUB_CARD_SHAPE = RoundedCornerShape(20.dp)
+private val HUB_APPROVAL_CARD_SHAPE = RoundedCornerShape(22.dp)
+
 @Composable
 fun HubOverviewScreen(
     assistantName: String,
@@ -111,7 +114,7 @@ fun HubOverviewScreen(
 
     // Always re-query real Android permission/listener/role state when returning to foreground
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, onRefreshCapabilities) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 onRefreshCapabilities()
@@ -223,245 +226,324 @@ fun HubOverviewScreen(
         }
     }
 
-    fun handleCapabilityCardClick(cap: CapabilityDescriptor) {
-        when (cap.id) {
-            CapabilityId.CONTACTS -> {
-                if (!resolvedPermissionManager.hasContactsPermission()) {
-                    pendingRequestedCapability = CapabilityId.CONTACTS
-                    runtimePermissionLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
-                } else {
-                    settingsPrompt = null
-                    onOpenSection(HubSection.CONTACTS)
+    // Memoized click handler so each CapabilityStatusCard skips recomposition cleanly
+    val onCapabilityClick = remember(
+        resolvedPermissionManager,
+        runtimePermissionLauncher,
+        systemSettingsLauncher,
+        onOpenSection,
+        onOpenSettings
+    ) {
+        { cap: CapabilityDescriptor ->
+            when (cap.id) {
+                CapabilityId.CONTACTS -> {
+                    if (!resolvedPermissionManager.hasContactsPermission()) {
+                        pendingRequestedCapability = CapabilityId.CONTACTS
+                        runtimePermissionLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+                    } else {
+                        settingsPrompt = null
+                        onOpenSection(HubSection.CONTACTS)
+                    }
                 }
-            }
-            CapabilityId.CALENDAR -> {
-                if (!resolvedPermissionManager.hasCalendarWritePermission()) {
-                    pendingRequestedCapability = CapabilityId.CALENDAR
-                    runtimePermissionLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.READ_CALENDAR,
-                            Manifest.permission.WRITE_CALENDAR
+                CapabilityId.CALENDAR -> {
+                    if (!resolvedPermissionManager.hasCalendarWritePermission()) {
+                        pendingRequestedCapability = CapabilityId.CALENDAR
+                        runtimePermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_CALENDAR,
+                                Manifest.permission.WRITE_CALENDAR
+                            )
                         )
-                    )
-                } else {
-                    settingsPrompt = null
-                    onOpenSection(HubSection.CALENDAR)
+                    } else {
+                        settingsPrompt = null
+                        onOpenSection(HubSection.CALENDAR)
+                    }
                 }
-            }
-            CapabilityId.LOCATION -> {
-                if (!resolvedPermissionManager.hasAnyLocationPermission()) {
-                    pendingRequestedCapability = CapabilityId.LOCATION
-                    runtimePermissionLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
+                CapabilityId.LOCATION -> {
+                    if (!resolvedPermissionManager.hasAnyLocationPermission()) {
+                        pendingRequestedCapability = CapabilityId.LOCATION
+                        runtimePermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
                         )
-                    )
-                } else if (!resolvedPermissionManager.isLocationServiceEnabled()) {
-                    pendingSystemFlowCapability = CapabilityId.LOCATION
-                    systemSettingsLauncher.launch(resolvedPermissionManager.createLocationSettingsIntent())
-                } else {
-                    settingsPrompt = null
-                    onOpenSection(HubSection.LOCATION)
+                    } else if (!resolvedPermissionManager.isLocationServiceEnabled()) {
+                        pendingSystemFlowCapability = CapabilityId.LOCATION
+                        systemSettingsLauncher.launch(resolvedPermissionManager.createLocationSettingsIntent())
+                    } else {
+                        settingsPrompt = null
+                        onOpenSection(HubSection.LOCATION)
+                    }
                 }
-            }
-            CapabilityId.NOTIFICATIONS -> {
-                if (!resolvedPermissionManager.isNotificationListenerEnabled()) {
-                    pendingSystemFlowCapability = CapabilityId.NOTIFICATIONS
-                    systemSettingsLauncher.launch(resolvedPermissionManager.createNotificationAccessSettingsIntent())
-                } else {
-                    settingsPrompt = null
-                    onOpenSettings()
+                CapabilityId.NOTIFICATIONS -> {
+                    if (!resolvedPermissionManager.isNotificationListenerEnabled()) {
+                        pendingSystemFlowCapability = CapabilityId.NOTIFICATIONS
+                        systemSettingsLauncher.launch(resolvedPermissionManager.createNotificationAccessSettingsIntent())
+                    } else {
+                        settingsPrompt = null
+                        onOpenSettings()
+                    }
                 }
-            }
-            CapabilityId.SMS -> {
-                // Zero SMS permission required: opens manual SMS draft screen directly
-                settingsPrompt = null
-                onOpenSection(HubSection.COMMUNICATION)
-            }
-            CapabilityId.CALL_SCREENING -> {
-                if (!resolvedPermissionManager.isCallScreeningRoleHeld()) {
-                    pendingSystemFlowCapability = CapabilityId.CALL_SCREENING
-                    val roleIntent = resolvedPermissionManager.createCallScreeningRoleIntent()
-                        ?: resolvedPermissionManager.createDefaultAppsSettingsIntent()
-                    systemSettingsLauncher.launch(roleIntent)
-                } else {
+                CapabilityId.SMS -> {
+                    // Zero SMS permission required: opens manual SMS draft screen directly
                     settingsPrompt = null
                     onOpenSection(HubSection.COMMUNICATION)
                 }
+                CapabilityId.CALL_SCREENING -> {
+                    if (!resolvedPermissionManager.isCallScreeningRoleHeld()) {
+                        pendingSystemFlowCapability = CapabilityId.CALL_SCREENING
+                        val roleIntent = resolvedPermissionManager.createCallScreeningRoleIntent()
+                            ?: resolvedPermissionManager.createDefaultAppsSettingsIntent()
+                        systemSettingsLauncher.launch(roleIntent)
+                    } else {
+                        settingsPrompt = null
+                        onOpenSection(HubSection.COMMUNICATION)
+                    }
+                }
+                CapabilityId.ASSISTANT_ROLE -> onOpenSection(HubSection.COMMUNICATION)
+                CapabilityId.AUTOMATION -> onOpenSection(HubSection.AUTOMATION)
+                CapabilityId.MEMORY -> onOpenSection(HubSection.MEMORY_AUDIT)
+                else -> onOpenSettings()
             }
-            CapabilityId.ASSISTANT_ROLE -> onOpenSection(HubSection.COMMUNICATION)
-            CapabilityId.AUTOMATION -> onOpenSection(HubSection.AUTOMATION)
-            CapabilityId.MEMORY -> onOpenSection(HubSection.MEMORY_AUDIT)
-            else -> onOpenSettings()
         }
     }
 
-    Column(
+    val dismissPrompt = remember { { settingsPrompt = null } }
+
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 120.dp)
             .widthIn(max = 620.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SaarthiBrandPill(brandName = assistantName)
-            GlassIconButton(
-                icon = Icons.Outlined.Refresh,
-                contentDescription = "Refresh integration statuses",
-                onClick = onRefreshCapabilities,
-                modifier = Modifier.testTag("hub_refresh_button")
+        item(key = "hub_header", contentType = "hub_header") {
+            HubOverviewHeader(
+                assistantName = assistantName,
+                onRefreshCapabilities = onRefreshCapabilities
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "Assistant Capabilities",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Live Android permission & role status. Tap any capability to grant access or open its tools.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        item(key = "hub_headline", contentType = "hub_headline") {
+            HubOverviewHeadline()
         }
 
-        if (settingsPrompt != null) {
-            val prompt = settingsPrompt!!
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("hub_permission_denied_banner"),
-                shape = RoundedCornerShape(20.dp),
-                borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
-                contentPadding = 16.dp
-            ) {
-                Text(
-                    text = prompt.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = prompt.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { systemSettingsLauncher.launch(prompt.settingsIntent) },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("hub_open_system_settings_button")
-                    ) {
-                        Text(prompt.actionLabel)
-                    }
-                    Button(
-                        onClick = { settingsPrompt = null },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Text("Dismiss")
-                    }
+        val currentPrompt = settingsPrompt
+        if (currentPrompt != null) {
+            item(key = "hub_settings_prompt", contentType = "hub_settings_prompt") {
+                val launchPromptIntent = remember(currentPrompt.settingsIntent, systemSettingsLauncher) {
+                    { systemSettingsLauncher.launch(currentPrompt.settingsIntent) }
                 }
+                HubSettingsPromptBanner(
+                    title = currentPrompt.title,
+                    message = currentPrompt.message,
+                    actionLabel = currentPrompt.actionLabel,
+                    onOpenSystemSettings = launchPromptIntent,
+                    onDismiss = dismissPrompt
+                )
             }
         }
 
         if (!feedbackMessage.isNullOrBlank()) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = 14.dp,
-                onClick = onDismissFeedback
-            ) {
-                Text(
-                    text = feedbackMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+            item(key = "hub_feedback", contentType = "hub_feedback") {
+                HubFeedbackBanner(
+                    message = feedbackMessage,
+                    onDismiss = onDismissFeedback
                 )
             }
         }
 
         if (pendingApproval != null) {
-            ActionApprovalGlassCard(
-                approval = pendingApproval,
-                onApprove = { onApproveAction(pendingApproval.approvalId) },
-                onDeny = { onDenyAction(pendingApproval.approvalId) }
+            item(key = "hub_pending_approval", contentType = "hub_approval") {
+                val approveCallback = remember(pendingApproval.approvalId, onApproveAction) {
+                    { onApproveAction(pendingApproval.approvalId) }
+                }
+                val denyCallback = remember(pendingApproval.approvalId, onDenyAction) {
+                    { onDenyAction(pendingApproval.approvalId) }
+                }
+                ActionApprovalGlassCard(
+                    approval = pendingApproval,
+                    onApprove = approveCallback,
+                    onDeny = denyCallback
+                )
+            }
+        }
+
+        item(key = "hub_quick_nav", contentType = "hub_quick_nav") {
+            HubQuickNavGrid(onOpenSection = onOpenSection)
+        }
+
+        item(key = "hub_capabilities_header", contentType = "hub_capabilities_header") {
+            HubCapabilitiesSectionHeader()
+        }
+
+        items(
+            items = capabilities,
+            key = { it.id.name },
+            contentType = { "capability_card" }
+        ) { cap ->
+            CapabilityStatusCard(
+                descriptor = cap,
+                onCapabilityClick = onCapabilityClick
             )
         }
+    }
+}
 
-        // Quick Module Navigation Tiles
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            HubQuickChip("Contacts", Icons.Outlined.Contacts, "hub_nav_contacts") {
-                onOpenSection(HubSection.CONTACTS)
-            }
-            HubQuickChip("Calendar", Icons.Outlined.CalendarMonth, "hub_nav_calendar") {
-                onOpenSection(HubSection.CALENDAR)
-            }
-            HubQuickChip("Location & System", Icons.Outlined.LocationOn, "hub_nav_location") {
-                onOpenSection(HubSection.LOCATION)
-            }
-            HubQuickChip("SMS, Calls & Role", Icons.Outlined.PhoneInTalk, "hub_nav_comms") {
-                onOpenSection(HubSection.COMMUNICATION)
-            }
-            HubQuickChip("Automation", Icons.Outlined.Schedule, "hub_nav_automation") {
-                onOpenSection(HubSection.AUTOMATION)
-            }
-            HubQuickChip("Memory & Audit", Icons.Outlined.History, "hub_nav_memory") {
-                onOpenSection(HubSection.MEMORY_AUDIT)
-            }
-        }
+@Composable
+private fun HubOverviewHeader(
+    assistantName: String,
+    onRefreshCapabilities: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SaarthiBrandPill(brandName = assistantName)
+        GlassIconButton(
+            icon = Icons.Outlined.Refresh,
+            contentDescription = "Refresh integration statuses",
+            onClick = onRefreshCapabilities,
+            modifier = Modifier.testTag("hub_refresh_button")
+        )
+    }
+}
 
-        // Live Honest Capability Status List
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("hub_capabilities_card"),
-            shape = RoundedCornerShape(24.dp),
-            contentPadding = 20.dp
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+@Composable
+private fun HubOverviewHeadline() {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "Assistant Capabilities",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "Live Android permission & role status. Tap any capability to grant access or open its tools.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun HubSettingsPromptBanner(
+    title: String,
+    message: String,
+    actionLabel: String,
+    onOpenSystemSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hub_permission_denied_banner"),
+        shape = HUB_CARD_SHAPE,
+        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
+        contentPadding = 16.dp
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onOpenSystemSettings,
+                shape = CircleShape,
+                modifier = Modifier.testTag("hub_open_system_settings_button")
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Shield,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = "Live Integration & Permission Status",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Text(actionLabel)
             }
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                capabilities.forEach { cap ->
-                    CapabilityStatusRow(
-                        descriptor = cap,
-                        onClick = { handleCapabilityCardClick(cap) }
-                    )
-                }
+            Button(
+                onClick = onDismiss,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Text("Dismiss")
             }
         }
+    }
+}
+
+@Composable
+private fun HubFeedbackBanner(
+    message: String,
+    onDismiss: () -> Unit
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = HUB_CARD_SHAPE,
+        contentPadding = 14.dp,
+        onClick = onDismiss
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HubQuickNavGrid(
+    onOpenSection: (HubSection) -> Unit
+) {
+    val openContacts = remember(onOpenSection) { { onOpenSection(HubSection.CONTACTS) } }
+    val openCalendar = remember(onOpenSection) { { onOpenSection(HubSection.CALENDAR) } }
+    val openLocation = remember(onOpenSection) { { onOpenSection(HubSection.LOCATION) } }
+    val openComms = remember(onOpenSection) { { onOpenSection(HubSection.COMMUNICATION) } }
+    val openAutomation = remember(onOpenSection) { { onOpenSection(HubSection.AUTOMATION) } }
+    val openMemory = remember(onOpenSection) { { onOpenSection(HubSection.MEMORY_AUDIT) } }
+
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        HubQuickChip("Contacts", Icons.Outlined.Contacts, "hub_nav_contacts", openContacts)
+        HubQuickChip("Calendar", Icons.Outlined.CalendarMonth, "hub_nav_calendar", openCalendar)
+        HubQuickChip("Location & System", Icons.Outlined.LocationOn, "hub_nav_location", openLocation)
+        HubQuickChip("SMS, Calls & Role", Icons.Outlined.PhoneInTalk, "hub_nav_comms", openComms)
+        HubQuickChip("Automation", Icons.Outlined.Schedule, "hub_nav_automation", openAutomation)
+        HubQuickChip("Memory & Audit", Icons.Outlined.History, "hub_nav_memory", openMemory)
+    }
+}
+
+@Composable
+private fun HubCapabilitiesSectionHeader() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .testTag("hub_capabilities_card"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Shield,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = "Live Integration & Permission Status",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -503,57 +585,73 @@ private fun HubQuickChip(
 }
 
 @Composable
-private fun CapabilityStatusRow(
+private fun CapabilityStatusCard(
     descriptor: CapabilityDescriptor,
-    onClick: () -> Unit
+    onCapabilityClick: (CapabilityDescriptor) -> Unit
 ) {
+    val onCardClick = remember(descriptor, onCapabilityClick) {
+        { onCapabilityClick(descriptor) }
+    }
+    val cardTag = remember(descriptor.id) {
+        "capability_card_${descriptor.id.name.lowercase()}"
+    }
+    val badgeTag = remember(descriptor.id) {
+        "capability_badge_${descriptor.id.name.lowercase()}"
+    }
     val badgeColor = when (descriptor.permissionBadge) {
         CapabilityPermissionBadge.GRANTED -> MaterialTheme.colorScheme.primary
         CapabilityPermissionBadge.NOT_GRANTED -> MaterialTheme.colorScheme.error
         CapabilityPermissionBadge.NEEDS_MANUAL_SETTINGS -> MaterialTheme.colorScheme.secondary
     }
 
-    Row(
+    // Single click + clip layer on GlassCard (removed redundant inner clip + clickable)
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp)
-            .testTag("capability_card_${descriptor.id.name.lowercase()}"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .testTag(cardTag),
+        shape = HUB_CARD_SHAPE,
+        contentPadding = 14.dp,
+        onClick = onCardClick
     ) {
-        Column(
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = descriptor.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = descriptor.detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
-            modifier = Modifier.testTag("capability_badge_${descriptor.id.name.lowercase()}")
-        ) {
-            Text(
-                text = descriptor.permissionBadge.label,
-                style = MonoSmallStyle,
-                color = badgeColor,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = descriptor.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = descriptor.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
+                modifier = Modifier.testTag(badgeTag)
+            ) {
+                Text(
+                    text = descriptor.permissionBadge.label,
+                    style = MonoSmallStyle,
+                    color = badgeColor,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
     }
 }
@@ -579,7 +677,7 @@ fun ActionApprovalGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("action_approval_card"),
-        shape = RoundedCornerShape(22.dp),
+        shape = HUB_APPROVAL_CARD_SHAPE,
         borderColor = riskColor.copy(alpha = 0.55f),
         contentPadding = 18.dp
     ) {

@@ -70,9 +70,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -94,11 +96,25 @@ data class HomeUiState(
     val notifications: List<NotificationItemEntity> = emptyList(),
     val latestAssistantMessage: ChatMessageEntity? = null,
     val profile: UserProfile = UserProfile(),
-    val personalization: PersonalizationSettings = PersonalizationSettings()
+    val personalization: PersonalizationSettings = PersonalizationSettings(),
+    val dueRemindersCount: Int = reminders.count { !it.isCompleted },
+    val nextDueReminder: ReminderEntity? = reminders.firstOrNull { !it.isCompleted },
+    val unreadNotificationsCount: Int = notifications.count { it.isUnread },
+    val notificationSendersSummary: String = buildSendersSummary(notifications)
 ) {
-    val dueRemindersCount: Int get() = reminders.count { !it.isCompleted }
-    val nextDueReminder: ReminderEntity? get() = reminders.firstOrNull { !it.isCompleted }
-    val unreadNotificationsCount: Int get() = notifications.count { it.isUnread }
+    companion object {
+        fun buildSendersSummary(notifications: List<NotificationItemEntity>): String {
+            if (notifications.isEmpty()) return ""
+            val activeList = notifications.filter { it.isUnread }.ifEmpty { notifications }
+            val names = activeList.map { it.sender }.distinct().take(3)
+            return when (names.size) {
+                0 -> ""
+                1 -> names[0]
+                2 -> "${names[0]} & ${names[1]}"
+                else -> "${names[0]}, ${names[1]} & ${names[2]}"
+            }
+        }
+    }
 }
 
 @Immutable
@@ -177,9 +193,7 @@ class SaarthiViewModel(
     private val _permissionPrompt = MutableStateFlow<PermissionPromptRequest?>(null)
     val permissionPrompt: StateFlow<PermissionPromptRequest?> = _permissionPrompt.asStateFlow()
 
-    private val _hasCloudApiKey = MutableStateFlow(
-        credentialStore?.hasSecret(SecureCredentialStore.ALIAS_CLOUD_API_KEY) ?: false
-    )
+    private val _hasCloudApiKey = MutableStateFlow(false)
     val hasCloudApiKey: StateFlow<Boolean> = _hasCloudApiKey.asStateFlow()
 
     private val _capabilities = MutableStateFlow<List<CapabilityDescriptor>>(emptyList())
@@ -239,9 +253,11 @@ class SaarthiViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     private var activeGenerationJob: Job? = null
+    private var refreshCapabilitiesJob: Job? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            _hasCloudApiKey.value = credentialStore?.hasSecret(SecureCredentialStore.ALIAS_CLOUD_API_KEY) ?: false
             if (!settingsRepository.isDemoDataCleaned()) {
                 repository.removeLegacyDemoDataOnce()
                 settingsRepository.markDemoDataCleaned()
@@ -252,9 +268,10 @@ class SaarthiViewModel(
                 voiceManager?.setLanguage(currentSettings.voiceLanguageTag)
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            // Let initial UI frames settle smoothly at 120Hz before loading the multi-GB Gemma model
+            kotlinx.coroutines.delay(900L)
             llmEngine.loadModel()
-            refreshCapabilities()
         }
         viewModelScope.launch {
             combine(
@@ -263,9 +280,12 @@ class SaarthiViewModel(
                 _hasCloudApiKey
             ) { settings, modelState, hasKey ->
                 capabilityRegistry?.snapshot(modelState, settings, hasKey).orEmpty()
-            }.collect { descriptors ->
-                _capabilities.value = descriptors
             }
+                .conflate()
+                .flowOn(Dispatchers.IO)
+                .collect { descriptors ->
+                    _capabilities.value = descriptors
+                }
         }
     }
 
@@ -277,20 +297,38 @@ class SaarthiViewModel(
         .map { it.personalization.effectiveAssistantName }
         .distinctUntilChanged()
 
+    val assistantDisplayName: StateFlow<String> = assistantNameFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000L),
+            PersonalizationSettings.DEFAULT_ASSISTANT_NAME
+        )
+
+    private val homeIdentityFlow = settingsRepository.settingsFlow
+        .map { it.profile to it.personalization }
+        .distinctUntilChanged()
+
     val homeState: StateFlow<HomeUiState> = combine(
         repository.reminders,
         repository.notifications,
         latestPersistedAssistantFlow,
-        settingsRepository.settingsFlow
-    ) { reminders, notifications, latestAssistant, settings ->
+        homeIdentityFlow
+    ) { reminders, notifications, latestAssistant, (profile, personalization) ->
         HomeUiState(
             reminders = reminders,
             notifications = notifications,
             latestAssistantMessage = latestAssistant,
-            profile = settings.profile,
-            personalization = settings.personalization
+            profile = profile,
+            personalization = personalization,
+            dueRemindersCount = reminders.count { !it.isCompleted },
+            nextDueReminder = reminders.firstOrNull { !it.isCompleted },
+            unreadNotificationsCount = notifications.count { it.isUnread },
+            notificationSendersSummary = HomeUiState.buildSendersSummary(notifications)
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), HomeUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), HomeUiState())
 
     val settingsState: StateFlow<SettingsUiState> = combine(
         settingsRepository.settingsFlow,
@@ -355,10 +393,12 @@ class SaarthiViewModel(
 
     fun refreshCapabilities() {
         val registry = capabilityRegistry ?: return
-        viewModelScope.launch(Dispatchers.IO) {
+        refreshCapabilitiesJob?.cancel()
+        refreshCapabilitiesJob = viewModelScope.launch(Dispatchers.IO) {
             val settings = settingsRepository.settingsFlow.first()
-            _hasCloudApiKey.value = credentialStore?.hasSecret(SecureCredentialStore.ALIAS_CLOUD_API_KEY) ?: false
-            _capabilities.value = registry.snapshot(llmEngine.modelState.value, settings, _hasCloudApiKey.value)
+            val hasKey = credentialStore?.hasSecret(SecureCredentialStore.ALIAS_CLOUD_API_KEY) ?: false
+            _hasCloudApiKey.value = hasKey
+            _capabilities.value = registry.snapshot(llmEngine.modelState.value, settings, hasKey)
         }
     }
 

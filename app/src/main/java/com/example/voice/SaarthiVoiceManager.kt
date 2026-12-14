@@ -32,25 +32,27 @@ data class VoiceUiState(
 class SaarthiVoiceManager(context: Context) {
     private val appContext = context.applicationContext
 
-    private val _state = MutableStateFlow(
-        VoiceUiState(
-            onDeviceSttSupported = isOnDeviceRecognitionSupported(appContext)
-        )
-    )
+    private val _state = MutableStateFlow(VoiceUiState())
     val state: StateFlow<VoiceUiState> = _state.asStateFlow()
 
     private var tts: TextToSpeech? = null
+    private var ttsInitializing: Boolean = false
+    private var pendingUtterance: String? = null
+    private var pendingLocale: Locale? = null
+    private var sttChecked: Boolean = false
     private var speechRecognizer: SpeechRecognizer? = null
 
-    init {
-        initTextToSpeech()
-    }
-
-    private fun initTextToSpeech() {
+    private fun ensureTextToSpeechInitialized() {
+        if (tts != null || ttsInitializing) return
+        ttsInitializing = true
         runCatching {
             tts = TextToSpeech(appContext) { status ->
+                ttsInitializing = false
                 val ready = status == TextToSpeech.SUCCESS
                 if (ready) {
+                    pendingLocale?.let { locale ->
+                        runCatching { tts?.language = locale }
+                    }
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {
                             _state.value = _state.value.copy(isSpeaking = true)
@@ -71,12 +73,20 @@ class SaarthiVoiceManager(context: Context) {
                     })
                 }
                 _state.value = _state.value.copy(ttsReady = ready)
+                val queued = pendingUtterance
+                pendingUtterance = null
+                if (ready && !queued.isNullOrBlank()) {
+                    speakNow(queued)
+                }
             }
+        }.onFailure {
+            ttsInitializing = false
         }
     }
 
     fun setLanguage(languageTag: String) {
         val locale = if (languageTag.isBlank()) Locale.getDefault() else Locale.forLanguageTag(languageTag)
+        pendingLocale = locale
         runCatching { tts?.language = locale }
         _state.value = _state.value.copy(activeLanguageTag = locale.toLanguageTag())
     }
@@ -84,13 +94,26 @@ class SaarthiVoiceManager(context: Context) {
     fun speak(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        if (tts == null) {
+            pendingUtterance = clean
+            ensureTextToSpeechInitialized()
+            return
+        }
+        if (!_state.value.ttsReady) {
+            pendingUtterance = clean
+            return
+        }
+        speakNow(clean)
+    }
+
+    private fun speakNow(clean: String) {
         val engine = tts ?: return
-        if (!_state.value.ttsReady) return
         stopSpeaking()
         engine.speak(clean.take(1_800), TextToSpeech.QUEUE_FLUSH, null, "saarthi_tts_${System.currentTimeMillis()}")
     }
 
     fun stopSpeaking() {
+        pendingUtterance = null
         runCatching { tts?.stop() }
         _state.value = _state.value.copy(isSpeaking = false)
     }
@@ -107,6 +130,11 @@ class SaarthiVoiceManager(context: Context) {
     ): Boolean {
         stopSpeaking()
         stopListening()
+
+        if (!sttChecked) {
+            sttChecked = true
+            _state.value = _state.value.copy(onDeviceSttSupported = isOnDeviceRecognitionSupported(appContext))
+        }
 
         val recognizer = createBestRecognizer() ?: return false
         speechRecognizer = recognizer

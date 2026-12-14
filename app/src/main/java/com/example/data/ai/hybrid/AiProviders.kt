@@ -52,11 +52,14 @@ class LocalGemmaProvider(
  */
 class CloudAiProvider(
     private val credentialStore: CredentialStore,
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .build()
+    httpClient: OkHttpClient? = null
 ) {
+    private val resolvedHttpClient: OkHttpClient by lazy {
+        httpClient ?: OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .build()
+    }
     fun isConfigured(settings: SaarthiSettingsState): Boolean {
         val apiKey = credentialStore.getSecret(SecureCredentialStore.ALIAS_CLOUD_API_KEY)
         return !apiKey.isNullOrBlank() &&
@@ -123,7 +126,7 @@ class CloudAiProvider(
             .post(bodyJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        resolvedHttpClient.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw IllegalStateException("Cloud HTTP ${response.code}: ${raw.take(180)}")
@@ -161,7 +164,7 @@ class CloudAiProvider(
             .post(bodyJson.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
+        resolvedHttpClient.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw IllegalStateException("Cloud HTTP ${response.code}: ${raw.take(180)}")

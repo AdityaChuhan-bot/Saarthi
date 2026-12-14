@@ -11,6 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.example.actions.ActionExecutor
 import com.example.actions.ActionHistoryRepository
 import com.example.actions.ApprovalManager
@@ -56,7 +59,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
 
-        SaarthiNotificationChannels.ensureChannels(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            SaarthiNotificationChannels.ensureChannels(applicationContext)
+        }
         openAssistantOnLaunch = isAssistIntent(intent)
 
         val database = SaarthiDatabase.getInstance(applicationContext)
@@ -153,13 +158,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (isAssistIntent(intent)) {
             openAssistantOnLaunch = true
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::viewModel.isInitialized) {
-            viewModel.refreshCapabilities()
         }
     }
 
