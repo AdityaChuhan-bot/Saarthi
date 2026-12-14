@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.graphics.BitmapFactory
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -567,6 +569,20 @@ fun SettingsScreen(
                 onCheckedChange = onToggleNotificationsDigest,
                 testTag = "toggle_notifications_digest"
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Button(
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier.testTag("open_notification_access_settings")
+            ) {
+                Text("Open Android notification access")
+            }
             Spacer(modifier = Modifier.height(6.dp))
             SettingsToggleRow(
                 title = stringResource(R.string.settings_perm_calendar),
