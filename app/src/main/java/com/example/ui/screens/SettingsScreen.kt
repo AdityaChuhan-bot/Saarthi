@@ -584,12 +584,11 @@ fun SettingsScreen(
                 Text("Open Android notification access")
             }
             Spacer(modifier = Modifier.height(6.dp))
-            SettingsToggleRow(
-                title = stringResource(R.string.settings_perm_calendar),
-                description = null,
-                checked = settings.calendarAndReminders,
-                onCheckedChange = onToggleCalendarReminders,
-                testTag = "toggle_calendar_reminders"
+            Text(
+                text = "Calendar integration: not implemented yet",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("calendar_integration_status")
             )
         }
 
@@ -701,12 +700,11 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            SettingsToggleRow(
-                title = stringResource(R.string.settings_cloud_fallback_title),
-                description = stringResource(R.string.settings_cloud_fallback_desc),
-                checked = settings.cloudFallback,
-                onCheckedChange = onToggleCloudFallback,
-                testTag = "toggle_cloud_fallback"
+            Text(
+                text = stringResource(R.string.settings_cloud_fallback_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("cloud_fallback_status")
             )
         }
 
