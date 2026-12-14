@@ -78,6 +78,9 @@ interface NotificationDao {
     suspend fun getCount(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: NotificationItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<NotificationItemEntity>)
 
     @Query("UPDATE notifications SET isUnread = 0 WHERE id = :id")
